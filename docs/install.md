@@ -37,16 +37,25 @@ which runs the same check; and **Uninstall MOBCAL**. Uninstalling removes the pr
 
 ## macOS (Apple silicon)
 
-Unpack the archive into Applications:
+In Terminal, download the archive with `curl` and unpack it into Applications:
 
 ```
-tar -xzf mobcal-<version>-macos-arm64.tar.gz -C /Applications
+v=2.1.1
+curl -fL -o ~/Downloads/mobcal-$v-macos-arm64.tar.gz \
+  https://github.com/bushgroup/MOBCAL/releases/download/v$v/mobcal-$v-macos-arm64.tar.gz
+tar -xzf ~/Downloads/mobcal-$v-macos-arm64.tar.gz -C /Applications
 ```
 
 This gives `MOBCAL.app`, which opens the window and holds the `mobcal` command in
-`MOBCAL.app/Contents/MacOS`. The program is not signed with an Apple Developer ID, so macOS
-refuses to open a copy that was downloaded with a web browser until the quarantine flag on the
-download is removed:
+`MOBCAL.app/Contents/MacOS`. If an earlier `MOBCAL.app` is in Applications, move it to the Trash
+first, because unpacking over it can fail with "Operation not permitted".
+
+The archive can also be downloaded from the Releases page with a web browser. Safari then unpacks
+it by default, unless "Open 'safe' files after downloading" is turned off in its settings, and
+leaves `MOBCAL.app` in Downloads, which you drag into Applications in place of the `tar` command.
+The program is not signed with an Apple Developer ID, so macOS refuses to open a copy that was
+downloaded with a web browser until the quarantine flag on the download is removed. A copy
+downloaded with `curl` carries no such flag.
 
 ```
 xattr -dr com.apple.quarantine /Applications/MOBCAL.app

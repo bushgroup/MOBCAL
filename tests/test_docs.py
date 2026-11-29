@@ -138,3 +138,21 @@ def test_a_repository_link_opens_at_the_versions_ref():
                                                                          "the-bounds")
     assert docs.target("#the-file", "parameters.md") == docs.Target("parameters.md", "the-file")
     assert docs.target("../docs/methods.md", "x.md") == docs.Target("methods.md")
+
+
+def _release(version):
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)((?:a|b|rc|\.dev)\d+)?$", version)
+    assert m, version
+    return tuple(int(g) for g in m.groups()[:3]), m.group(4) is None
+
+
+@pytest.mark.parametrize("page", ["tutorial-macos.md", "install.md"])
+def test_the_macos_download_names_the_release(page):
+    # The download sets the version in one shell variable. In a release it is that release; in
+    # a development or candidate version, a release no later than the one it leads to.
+    text = (DOCS / page).read_text(encoding="utf-8")
+    found = re.findall(r"^\s*v=(\S+)$", text, flags=re.M)
+    assert len(found) == 1, found
+    shown, _ = _release(found[0])
+    ours, final = _release(mobcal.__version__)
+    assert shown == ours if final else shown <= ours

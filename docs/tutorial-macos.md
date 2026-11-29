@@ -13,22 +13,31 @@ are commands typed in Terminal, which is in Applications ▸ Utilities.
 
 ## Installing
 
-1. Download `mobcal-<version>-macos-arm64.tar.gz` from the
-   [Releases page](https://github.com/bushgroup/MOBCAL/releases) of the repository.
+1. Download the package from the [Releases page](https://github.com/bushgroup/MOBCAL/releases)
+   of the repository with `curl`, which saves the file as it is. A web browser can unpack the
+   archive as it downloads it, as Safari does by default, and the next step then finds no file.
+   The first line sets the version that the other lines use, so run them all in the same Terminal
+   window:
+
+   ```
+   v=2.1.1
+   curl -fL -o ~/Downloads/mobcal-$v-macos-arm64.tar.gz \
+     https://github.com/bushgroup/MOBCAL/releases/download/v$v/mobcal-$v-macos-arm64.tar.gz
+   ```
+
+   `curl` shows its progress while the file, about 80 MB, downloads.
 2. Unpack it into Applications, which gives `MOBCAL.app`:
 
    ```
-   tar -xzf ~/Downloads/mobcal-<version>-macos-arm64.tar.gz -C /Applications
+   tar -xzf ~/Downloads/mobcal-$v-macos-arm64.tar.gz -C /Applications
    ```
 
-3. The program is not signed with an Apple Developer ID, so macOS refuses to open a copy that was
-   downloaded with a web browser until the quarantine flag on the download is removed:
-
-   ```
-   xattr -dr com.apple.quarantine /Applications/MOBCAL.app
-   ```
-
-4. Run the self-check, which takes about a second, prints one line for each stage of the check,
+   Like most commands on this page, it prints nothing when it works. If an earlier `MOBCAL.app`
+   is in Applications, move it to the Trash first, because unpacking over it can fail with
+   "Operation not permitted". The program is not signed with an Apple Developer ID, and a copy
+   downloaded with a web browser needs one more command before macOS opens it
+   ([Installing MOBCAL](install.md#macos-apple-silicon)). A copy downloaded with `curl` does not.
+3. Run the self-check, which takes about a second, prints one line for each stage of the check,
    and ends with "self-check passed":
 
    ```
