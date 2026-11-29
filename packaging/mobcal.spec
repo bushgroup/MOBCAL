@@ -243,18 +243,21 @@ exe_result = _exe(a, "ccs-result", console=True)
 exe_gui = _exe(g, "mobcal-gui", console=False)
 
 if sys.platform == "darwin":
-    # The .app's executable is the first EXE its COLLECT names. The console programs sit beside
-    # it in Contents/MacOS; build_bundle.py puts fortran/ and examples/ in Contents/Resources.
-    # BUNDLE takes `console` from the last EXE of the COLLECT, a console program here, and
-    # writes LSBackgroundOnly = true for it: an app that macOS starts with no window, Dock icon
-    # or menu bar. info_plist is merged over BUNDLE's keys, so LSBackgroundOnly is set false
-    # here, and NSHighResolutionCapable, which BUNDLE writes only for a windowed app, true.
+    # The .app's executable is mobcal-gui; the console programs sit beside it in Contents/MacOS,
+    # and build_bundle.py puts fortran/ and examples/ in Contents/Resources. BUNDLE's own choice
+    # of CFBundleExecutable is the first EXECUTABLE of the COLLECT's normalized TOC, which is not
+    # the order given here (ccs-ion, in the first build that read it back), and it takes
+    # `console` from the last EXE given, a console program, writing LSBackgroundOnly = true: an
+    # app that macOS starts with no window, Dock icon or menu bar. info_plist is merged over
+    # BUNDLE's keys, so both are set here, and NSHighResolutionCapable, which BUNDLE writes only
+    # for a windowed app.
     coll = COLLECT(exe_gui, exe, exe_ion, exe_result, a.binaries, a.datas, g.binaries, g.datas, strip=False,
                    upx=False, upx_exclude=[], name="mobcal")
     app = BUNDLE(coll, name="MOBCAL.app", icon=os.path.join(ICON, "mobcal.icns"),
                  bundle_identifier="edu.uw.bushgroup.mobcal",
                  info_plist={"CFBundleName": "MOBCAL", "CFBundleDisplayName": "MOBCAL",
-                             "LSBackgroundOnly": False, "NSHighResolutionCapable": True})
+                             "CFBundleExecutable": "mobcal-gui", "LSBackgroundOnly": False,
+                             "NSHighResolutionCapable": True})
 else:
     coll = COLLECT(exe, exe_ion, exe_result, exe_gui, a.binaries, a.datas, g.binaries, g.datas, strip=False,
                    upx=False, upx_exclude=[], name="mobcal")

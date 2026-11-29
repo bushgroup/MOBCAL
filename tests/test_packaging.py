@@ -162,12 +162,14 @@ def test_version_prints_the_short_commit(monkeypatch, capsys):
     assert capsys.readouterr().out.strip() == cli.__version__
 
 
-def test_the_macos_app_is_not_background_only():
-    # PyInstaller's BUNDLE writes LSBackgroundOnly = true when the last EXE of its COLLECT is a
-    # console program, as it is in the macOS branch; the spec's info_plist must set it back.
+def test_the_macos_app_starts_the_window_in_the_foreground():
+    # PyInstaller's BUNDLE picks CFBundleExecutable from the COLLECT's normalized TOC (ccs-ion,
+    # not the window) and writes LSBackgroundOnly = true when the last EXE of the COLLECT is a
+    # console program; the spec's info_plist must set both.
     spec = (Path(fortran.ROOT) / "packaging" / "mobcal.spec").read_text(encoding="utf-8")
     bundle = spec[spec.index("app = BUNDLE("):]
     bundle = bundle[:bundle.index("\nelse:")]
+    assert '"CFBundleExecutable": "mobcal-gui"' in bundle
     assert '"LSBackgroundOnly": False' in bundle
 
 
