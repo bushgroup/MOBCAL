@@ -248,8 +248,12 @@ jobs:
           # Finder starts the bundle's executable, mobcal-gui, and shows its window only if the
           # app is not background-only.
           plist="$RUNNER_TEMP/clean/MOBCAL.app/Contents/Info.plist"
-          test "$(plutil -extract CFBundleExecutable raw "$plist")" = mobcal-gui
-          test "$(plutil -extract LSBackgroundOnly raw "$plist")" = false
+          plutil -p "$plist"
+          exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$plist" 2>&1 || true)
+          bg=$(/usr/libexec/PlistBuddy -c "Print :LSBackgroundOnly" "$plist" 2>/dev/null || echo absent)
+          echo "CFBundleExecutable: $exe; LSBackgroundOnly: $bg"
+          if [ "$exe" != mobcal-gui ]; then echo "::error::CFBundleExecutable is not mobcal-gui"; exit 1; fi
+          if [ "$bg" = true ]; then echo "::error::the app is background-only"; exit 1; fi
           cd "$RUNNER_TEMP" && env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/mobcal self-check --choline
           env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/mobcal gui --check
           env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/ccs-ion import -h
