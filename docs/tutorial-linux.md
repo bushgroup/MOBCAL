@@ -104,11 +104,12 @@ control has a tooltip that says what it sets.
 ## An ORCA output in nitrogen
 
 1. Select the `Choline.mfj` row in Inputs and choose **Remove**. Choose **Add files…** and choose
-   `choline_sp.out` from `MOBCAL examples`. The window imports the output as `ccs-ion import` does.
-   Its row gives 21 atoms and the net charge, 1, read from the output, and the Charges list offers
-   each set of charges the output holds: "mulliken", "lowdin", "hirshfeld", "chelpg", and "uniform
-   (Q/N on every atom)". The CHELPG charges, which ORCA fitted to the electrostatic potential, are
-   selected. Keep them ([Choosing the charges](import.md#choosing-the-charges)).
+   `choline_sp.out` from `MOBCAL examples`. The window reads the output itself, as the command
+   `ccs-ion import` does, and lists it in Inputs by its file name. Its row gives 21 atoms and the
+   net charge, 1, read from the output, and the Charges list offers each set of charges the output
+   holds: "mulliken", "lowdin", "hirshfeld", "chelpg", and "uniform (Q/N on every atom)". The
+   CHELPG charges, which ORCA fitted to the electrostatic potential, are selected. Keep them
+   ([Choosing the charges](import.md#choosing-the-charges)).
 2. In the Method list, choose **MOBCAL 2012 with Philox (N2)**. The gas under Basics changes to
    N2, and the line under the form gives the estimate for nitrogen, which is 9 to 17 min on a
    laptop with four to eight cores, because a trajectory in nitrogen costs about 25 times one in

@@ -54,19 +54,22 @@ The archive can also be downloaded from the Releases page with a web browser. Sa
 it by default, unless "Open 'safe' files after downloading" is turned off in its settings, and
 leaves `MOBCAL.app` in Downloads, which you drag into Applications in place of the `tar` command.
 The program is not signed with an Apple Developer ID, so macOS refuses to open a copy that was
-downloaded with a web browser until the quarantine flag on the download is removed. A copy
-downloaded with `curl` carries no such flag.
+downloaded with a web browser until the quarantine flag on the download is removed, which this
+command does. A copy downloaded with `curl` carries no such flag and needs no command.
 
 ```
 xattr -dr com.apple.quarantine /Applications/MOBCAL.app
 ```
 
-To run `mobcal` by name, add that folder to your `PATH`, e.g., by adding this line to
-`~/.zprofile`:
+The window and the full path, `/Applications/MOBCAL.app/Contents/MacOS/mobcal`, need nothing
+more. To run `mobcal` by name instead, add that folder to your `PATH`:
 
 ```
 export PATH="/Applications/MOBCAL.app/Contents/MacOS:$PATH"
 ```
+
+Typed in Terminal, the line holds for that window only. To run `mobcal` by name in every new
+Terminal window, add the same line to `~/.zprofile`.
 
 The macOS package runs on Apple silicon (arm64) only. On an Intel Mac, build from source.
 
