@@ -162,6 +162,15 @@ def test_version_prints_the_short_commit(monkeypatch, capsys):
     assert capsys.readouterr().out.strip() == cli.__version__
 
 
+def test_the_macos_app_is_not_background_only():
+    # PyInstaller's BUNDLE writes LSBackgroundOnly = true when the last EXE of its COLLECT is a
+    # console program, as it is in the macOS branch; the spec's info_plist must set it back.
+    spec = (Path(fortran.ROOT) / "packaging" / "mobcal.spec").read_text(encoding="utf-8")
+    bundle = spec[spec.index("app = BUNDLE("):]
+    bundle = bundle[:bundle.index("\nelse:")]
+    assert '"LSBackgroundOnly": False' in bundle
+
+
 def test_the_installer_ships_the_three_published_schemas():
     # mobcal.run.SCHEMAS, by the globs packaging/mobcal.spec gives them: every *.schema.json in
     # the two folders is one of the three, and the spec's guard refuses a bundle without each.

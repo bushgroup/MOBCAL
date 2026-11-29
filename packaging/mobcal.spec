@@ -245,12 +245,16 @@ exe_gui = _exe(g, "mobcal-gui", console=False)
 if sys.platform == "darwin":
     # The .app's executable is the first EXE its COLLECT names. The console programs sit beside
     # it in Contents/MacOS; build_bundle.py puts fortran/ and examples/ in Contents/Resources.
+    # BUNDLE takes `console` from the last EXE of the COLLECT, a console program here, and
+    # writes LSBackgroundOnly = true for it: an app that macOS starts with no window, Dock icon
+    # or menu bar. info_plist is merged over BUNDLE's keys, so LSBackgroundOnly is set false
+    # here, and NSHighResolutionCapable, which BUNDLE writes only for a windowed app, true.
     coll = COLLECT(exe_gui, exe, exe_ion, exe_result, a.binaries, a.datas, g.binaries, g.datas, strip=False,
                    upx=False, upx_exclude=[], name="mobcal")
     app = BUNDLE(coll, name="MOBCAL.app", icon=os.path.join(ICON, "mobcal.icns"),
                  bundle_identifier="edu.uw.bushgroup.mobcal",
                  info_plist={"CFBundleName": "MOBCAL", "CFBundleDisplayName": "MOBCAL",
-                             "NSHighResolutionCapable": True})
+                             "LSBackgroundOnly": False, "NSHighResolutionCapable": True})
 else:
     coll = COLLECT(exe, exe_ion, exe_result, exe_gui, a.binaries, a.datas, g.binaries, g.datas, strip=False,
                    upx=False, upx_exclude=[], name="mobcal")

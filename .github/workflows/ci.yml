@@ -245,6 +245,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/clean" && tar -xzf dist/mobcal-*.tar.gz -C "$RUNNER_TEMP/clean"
           codesign --verify --deep --strict "$RUNNER_TEMP/clean/MOBCAL.app"
+          # Finder starts the bundle's executable, mobcal-gui, and shows its window only if the
+          # app is not background-only.
+          plist="$RUNNER_TEMP/clean/MOBCAL.app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleExecutable raw "$plist")" = mobcal-gui
+          test "$(plutil -extract LSBackgroundOnly raw "$plist")" = false
           cd "$RUNNER_TEMP" && env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/mobcal self-check --choline
           env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/mobcal gui --check
           env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/ccs-ion import -h
