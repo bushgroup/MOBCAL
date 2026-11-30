@@ -28,12 +28,12 @@ from mobcal.methods import REPOSITORY
 
 # A first calculation on each platform; the window; the command line as the same program from a
 # terminal; then a calculation in its own order: the ion, what a method is made of, what a run
-# leaves, large ions and long runs; then reproducing the two releases.
+# leaves, large ions and long runs, a cluster; then reproducing the two releases.
 TUTORIALS = {"win32": "tutorial-windows.md", "darwin": "tutorial-macos.md",
              "linux": "tutorial-linux.md"}
 ORDER = (*TUTORIALS.values(), "window.md", "install.md", "command-line.md", "ion-file.md",
          "import.md", "qm.md", "methods.md", "parameters.md", "settings.md", "random-numbers.md",
-         "results-folder.md", "result-file.md", "large-ions.md", "mobcal-2012.md",
+         "results-folder.md", "result-file.md", "large-ions.md", "cluster.md", "mobcal-2012.md",
          "mobcal-2000.md")
 
 

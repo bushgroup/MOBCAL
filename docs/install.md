@@ -93,7 +93,8 @@ does: Ubuntu 22.04, Debian 12, RHEL 9, or later, because the Qt libraries it is 
 C++ runtime of GCC 11. The window also needs the X11 libraries of a desktop, which any desktop
 installation has. The one a desktop may lack, `libxcb-cursor0`, is in the archive, and the window
 is tested in Ubuntu 22.04 and Debian stable containers without it. On a machine without a
-display, `mobcal run` does everything the window does.
+display, `mobcal run` does everything the window does, and on a cluster it runs as a batch job
+([Running on a cluster](cluster.md)).
 
 ## Checking an installation
 

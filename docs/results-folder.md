@@ -119,10 +119,13 @@ its run ([How charged and how large an ion can
 be](large-ions.md#how-charged-and-how-large-an-ion-can-be)).
 
 A run that the window ended before it finished, because its batch was removed or the window was
-closed, is `stopped`. It keeps its directory and its record, and it starts again from its first
-trajectory when its batch runs again ([Running, the queue and
-stopping](window.md#running-the-queue-and-stopping)). `mobcal run` exits with status 1 if any run
-failed.
+closed, is `stopped`, as is a run that `mobcal run` ended on Ctrl+C or on SIGTERM, the signal of
+`kill` and of a batch scheduler at a time limit. It keeps its directory and its record, and it
+starts again from its first trajectory when its batch runs again ([Running, the queue and
+stopping](window.md#running-the-queue-and-stopping)), or when the same command runs with
+`--skip-done` ([Running on a cluster](cluster.md#time-limits-and-resuming)). `mobcal run` exits
+with status 1 if any run failed, and with 128 plus the number of the signal if a signal stopped
+it.
 
 ## The summary files
 

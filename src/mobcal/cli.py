@@ -192,7 +192,12 @@ def parser() -> argparse.ArgumentParser:
                    metavar="DIR",
                    help="The output directory. Default: build/fortran/.")
 
-    r = command("run", "Run calculations in parallel.")
+    r = command("run", "Run calculations in parallel.",
+                "Run calculations in parallel. Ctrl+C, or SIGTERM from kill or from a batch "
+                "scheduler at a time limit or a cancel, stops the batch: the programs running "
+                "are ended, every run that did not finish is recorded stopped, the summary files "
+                "are written, and the command exits with status 128 plus the number of the "
+                "signal. The same command with --skip-done runs what is left.")
     r.add_argument("inputs", nargs="+", metavar="INPUT", help=options.cli_help("inputs"))
     r.add_argument("--method", default=methods.DEFAULT, metavar="KEY|PATH",
                    help=options.cli_help("method", methods.DEFAULT))
@@ -352,7 +357,8 @@ REFERENCE_OPENING = (
     "and `ccs-result` writes the ion and the method of a result file back as files. The three "
     "run in any terminal once the installation folder is on the `PATH`, which the Windows "
     "installer offers to do, and in the **MOBCAL command prompt** of the Windows Start menu "
-    "either way ([Installing MOBCAL](install.md)). The options of `mobcal run` and "
+    "either way ([Installing MOBCAL](install.md)). On a cluster, `mobcal run` is the command of "
+    "a batch job on one node ([Running on a cluster](cluster.md)). The options of `mobcal run` and "
     "`ccs-ion import` that the window also sets carry the same descriptions as its tooltips, "
     "from one table in the package, so the two say the same thing about every setting they "
     "share. A command and its subcommand with `-h`, such as `mobcal run -h`, print the "
@@ -387,7 +393,7 @@ def reference() -> str:
               for (prog, name), (_, short) in subs.items()]
     for (prog, name), (p, _) in subs.items():
         p.formatter_class = lambda prog: argparse.HelpFormatter(prog, width=REFERENCE_WIDTH)
-        lines += ["", f"## {prog} {name}", "", p.description, "", "```",
+        lines += ["", f"## {prog} {name}", "", _code(p.description), "", "```",
                   p.format_usage().strip(), "```"]
         fmt = argparse.HelpFormatter(p.prog)
         for g in p._action_groups:
