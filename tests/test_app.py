@@ -852,6 +852,34 @@ def test_a_link_outside_the_guide_opens_on_github_at_the_version(window, monkeyp
     assert h.current == "mobcal-2012.md"
 
 
+@pytest.mark.parametrize("platform, handled, expected", [
+    ("darwin", False, ["open", "-t"]),  # the text editor, never Launch Services' chooser
+    ("win32", True, None),
+    ("win32", False, ["notepad.exe"]),  # nothing took the .out
+    ("linux", True, None),
+    ("linux", False, None),
+])
+def test_an_output_opens_in_a_text_editor_on_macos_and_through_the_desktop_elsewhere(
+        tmp_path, monkeypatch, platform, handled, expected):
+    out = tmp_path / "mobcal.out"
+    out.write_text("", encoding="utf-8")
+    urls, argvs = [], []
+
+    def open_url(url):
+        urls.append(url.toLocalFile())
+        return handled
+
+    monkeypatch.setattr(QDesktopServices, "openUrl", open_url)
+    monkeypatch.setattr(win.subprocess, "Popen", lambda argv: argvs.append(argv))
+    monkeypatch.setattr(win.sys, "platform", platform)
+    win.open_file(out)
+    if platform == "darwin":
+        assert urls == [] and argvs == [["open", "-t", str(out)]]
+    else:
+        assert [Path(u) for u in urls] == [out]
+        assert argvs == ([] if expected is None else [[*expected, str(out)]])
+
+
 def test_a_search_finds_a_term_on_every_page_that_holds_it(window, qtbot):
     h = window.show_help()
     h.search.setText("Philox4x32-10")

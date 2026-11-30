@@ -149,9 +149,13 @@ def reveal(path: Path) -> None:
 
 
 def open_file(path: Path) -> None:
-    """Open a text file in the desktop's viewer; on Windows, where ``.out`` has no viewer by
-    default, in Notepad when nothing else takes it."""
-    if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))) and sys.platform == "win32":
+    """Open a text file in the desktop's viewer. On macOS, in the default text editor
+    (``open -t``): no application claims ``.out`` there, and ``openUrl`` would leave Launch
+    Services to ask the user for one, which it counts as opened. On Windows, where ``.out`` has
+    no viewer by default either, in Notepad when nothing else takes it."""
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", "-t", str(path)])
+    elif not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))) and sys.platform == "win32":
         subprocess.Popen(["notepad.exe", str(path)])
 
 
