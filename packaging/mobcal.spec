@@ -30,12 +30,26 @@
 # draws all of them.
 
 import os
+import re
 import sys
 
 from PyInstaller.utils.hooks import collect_data_files
 
 ROOT = os.path.dirname(SPECPATH)  # SPECPATH is injected by PyInstaller: packaging/
 ICON = os.path.join(SPECPATH, "icon")
+
+# MOBCAL.app's version, for Info.plist, read from this checkout's mobcal.__version__ (the spec is
+# not a fourth declaration). Apple allows CFBundleShortVersionString and CFBundleVersion only one
+# to three dot-separated integers, so both keys carry the release part alone: 2.1.2 for 2.1.2,
+# 2.1.2rc1 and 2.1.2.dev0 alike. `mobcal version` gives the full string.
+sys.path.insert(0, os.path.join(ROOT, "src"))
+import mobcal  # noqa: E402
+
+_release = re.match(r"\d+\.\d+\.\d+", mobcal.__version__)
+if not _release:
+    raise RuntimeError(f"Refusing to build: mobcal.__version__ {mobcal.__version__!r} does not "
+                       "begin with three dot-separated integers, which Info.plist needs.")
+APP_VERSION = _release.group()
 
 XCB_CURSOR = "libxcb-cursor.so.0"
 _binaries = []
@@ -102,8 +116,6 @@ g = _analysis("gui_entrypoint.py")
 # desktop has one Qt's wheels are built to use. Every other system library the bundle still
 # carries is printed, so a build log says what the Linux archive assumes.
 if sys.platform.startswith("linux"):
-    import re
-
     _HOST = re.compile(r"^lib(glib-2|gobject-2|gio-2|gthread-2|gmodule-2|EGL|GL|GLX|GLdispatch|"
                        r"OpenGL|fontconfig|freetype|xkbcommon|X11|Xext|Xau|Xdmcp|Xrender|Xi\b|"
                        r"xcb(?!-cursor)|dbus-1|systemd|icu|png16|harfbuzz|graphite2|brotli|"
@@ -250,14 +262,15 @@ if sys.platform == "darwin":
     # `console` from the last EXE given, a console program, writing LSBackgroundOnly = true: an
     # app that macOS starts with no window, Dock icon or menu bar. info_plist is merged over
     # BUNDLE's keys, so both are set here, and NSHighResolutionCapable, which BUNDLE writes only
-    # for a windowed app.
+    # for a windowed app. BUNDLE writes `version` as CFBundleShortVersionString (0.0.0 when none
+    # is given, as through 2.1.1) and no CFBundleVersion; info_plist sets that one too.
     coll = COLLECT(exe_gui, exe, exe_ion, exe_result, a.binaries, a.datas, g.binaries, g.datas, strip=False,
                    upx=False, upx_exclude=[], name="mobcal")
     app = BUNDLE(coll, name="MOBCAL.app", icon=os.path.join(ICON, "mobcal.icns"),
-                 bundle_identifier="edu.uw.bushgroup.mobcal",
+                 bundle_identifier="edu.uw.bushgroup.mobcal", version=APP_VERSION,
                  info_plist={"CFBundleName": "MOBCAL", "CFBundleDisplayName": "MOBCAL",
                              "CFBundleExecutable": "mobcal-gui", "LSBackgroundOnly": False,
-                             "NSHighResolutionCapable": True})
+                             "NSHighResolutionCapable": True, "CFBundleVersion": APP_VERSION})
 else:
     coll = COLLECT(exe, exe_ion, exe_result, exe_gui, a.binaries, a.datas, g.binaries, g.datas, strip=False,
                    upx=False, upx_exclude=[], name="mobcal")

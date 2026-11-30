@@ -1,6 +1,7 @@
 """What the installed program relies on: build.json and the frozen layout, without a compiler."""
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -171,6 +172,20 @@ def test_the_macos_app_starts_the_window_in_the_foreground():
     bundle = bundle[:bundle.index("\nelse:")]
     assert '"CFBundleExecutable": "mobcal-gui"' in bundle
     assert '"LSBackgroundOnly": False' in bundle
+
+
+def test_the_macos_app_carries_the_version():
+    # BUNDLE writes CFBundleShortVersionString "0.0.0" and no CFBundleVersion unless told; the
+    # spec reads mobcal.__version__ and passes its release part to both.
+    spec = (Path(fortran.ROOT) / "packaging" / "mobcal.spec").read_text(encoding="utf-8")
+    assert re.search(r"^import mobcal\b", spec, re.M)
+    assert "mobcal.__version__" in spec
+    assert not re.search(r"""["']\d+\.\d+\.\d+""", spec)  # no fourth declaration
+    bundle = spec[spec.index("app = BUNDLE("):]
+    bundle = bundle[:bundle.index("\nelse:")]
+    assert "version=APP_VERSION" in bundle
+    assert '"CFBundleVersion": APP_VERSION' in bundle
+    assert re.match(r"\d+\.\d+\.\d+", cli.__version__)  # the spec refuses a build otherwise
 
 
 def test_the_installer_ships_the_three_published_schemas():

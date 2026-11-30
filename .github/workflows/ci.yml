@@ -254,6 +254,12 @@ jobs:
           echo "CFBundleExecutable: $exe; LSBackgroundOnly: $bg"
           if [ "$exe" != mobcal-gui ]; then echo "::error::CFBundleExecutable is not mobcal-gui"; exit 1; fi
           if [ "$bg" = true ]; then echo "::error::the app is background-only"; exit 1; fi
+          # Finder's Get Info shows the version: the release part of what the program says.
+          want=$(env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/mobcal version | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+          short=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$plist" 2>&1 || true)
+          build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$plist" 2>&1 || true)
+          echo "mobcal version: $want; CFBundleShortVersionString: $short; CFBundleVersion: $build"
+          if [ "$short" != "$want" ] || [ "$build" != "$want" ]; then echo "::error::the plist's version is not $want"; exit 1; fi
           cd "$RUNNER_TEMP" && env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/mobcal self-check --choline
           env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/mobcal gui --check
           env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/ccs-ion import -h
