@@ -1171,6 +1171,7 @@ def test_cores_a_run_cannot_use_take_another_run(tmp_path):
 
 
 def test_cores_are_physical_with_a_fallback(monkeypatch):
+    monkeypatch.delattr(run.os, "sched_getaffinity", raising=False)  # as on Windows and macOS
     monkeypatch.setattr(run.psutil, "cpu_count", lambda logical=True: 40 if not logical else 80)
     monkeypatch.setattr(run.os, "cpu_count", lambda: 80)
     assert run.cores() == 40 and run.processors() == 80
@@ -1179,6 +1180,68 @@ def test_cores_are_physical_with_a_fallback(monkeypatch):
     monkeypatch.setattr(run.os, "cpu_count", lambda: None)
     assert run.cores() == 1 and run.processors() == 1
     assert estimate.allocate([], mode=estimate.IN_ORDER).cpus == 1
+
+
+@pytest.fixture
+def node(tmp_path, monkeypatch):
+    """A Linux node of 2 sockets x 14 cores x 2 threads, numbered as the kernel numbers such a
+    node (CPUs n and n + 28 are the two threads of one core), and a settable affinity set."""
+    for n in range(56):
+        topology = tmp_path / f"cpu{n}" / "topology"
+        topology.mkdir(parents=True)
+        (topology / "core_cpus_list").write_text(f"{n % 28},{n % 28 + 28}\n", encoding="ascii")
+    monkeypatch.setattr(run, "CPU_TOPOLOGY", tmp_path)
+    monkeypatch.setattr(run.os, "cpu_count", lambda: 56)
+    monkeypatch.setattr(run.psutil, "cpu_count", lambda logical=True: 56 if logical else 28)
+    held = {"cpus": set(range(56))}
+    monkeypatch.setattr(run.os, "sched_getaffinity", lambda pid: set(held["cpus"]), raising=False)
+
+    def hold(cpus):
+        held["cpus"] = set(cpus)
+    return hold
+
+
+def counts():
+    return run.cores(), run.processors()
+
+
+def test_cores_count_within_the_affinity_set(node):
+    """A batch job's cpuset sets the default: the physical cores it holds, and the logical
+    CPUs as the most a user may ask for. The whole machine is counted as before."""
+    assert counts() == (28, 56)  # --exclusive: the set is the machine, psutil's counts stand
+    assert run.cpu_set() is None
+    node([*range(4), *range(28, 32)])  # -c 4 where a scheduler's CPU is a core: both threads
+    assert counts() == (4, 8)
+    assert estimate.allocate([], mode=estimate.IN_ORDER).cpus == 4
+    node([*range(8), *range(28, 36)])  # -c 8
+    assert counts() == (8, 16)
+    node(range(4))  # a scheduler that counts threads as CPUs, one thread of each core
+    assert counts() == (4, 4)
+    node([0, 28, 1])  # two threads of one core and one of another
+    assert counts() == (2, 3)
+    node([14, 42])  # one core on the second socket
+    assert counts() == (1, 2)
+
+
+def test_cores_in_a_set_from_an_older_kernel_or_without_topology(node, tmp_path):
+    """Before Linux 5.7 the siblings are ``thread_siblings_list``; with neither file, the set's
+    size scaled by the machine's ratio of cores to logical processors, rounded up."""
+    node([*range(4), *range(28, 32)])
+    for n in range(56):
+        topology = tmp_path / f"cpu{n}" / "topology"
+        (topology / "core_cpus_list").rename(topology / "thread_siblings_list")
+    assert counts() == (4, 8)
+    (tmp_path / "cpu3" / "topology" / "thread_siblings_list").unlink()
+    assert counts() == (4, 8)  # 8 * 28 / 56
+    node(range(5))
+    assert counts() == (3, 5)  # 5 * 28 / 56 = 2.5, up to 3
+
+
+def test_cores_where_affinity_cannot_be_read(node, monkeypatch):
+    def refuse(pid):
+        raise OSError("no affinity here")
+    monkeypatch.setattr(run.os, "sched_getaffinity", refuse)
+    assert counts() == (28, 56)
 
 
 def test_the_mode_on_the_command_line(tmp_path):

@@ -76,7 +76,12 @@ How many runs go at once by default is ``cores()``: the physical processor cores
 count, not the logical processors that hyperthreading doubles (measured on a 40-core
 workstation, 80 serial runs at once give 1.28 to 1.36 times the trajectories per second of 40,
 and each run then takes half as long again). On Apple Silicon the count includes the
-efficiency cores. ``processors()`` is the logical count, the most a user may ask for.
+efficiency cores. ``processors()`` is the logical count, the most a user may ask for. On Linux
+both count within the process's CPU affinity set when it is narrower than the machine
+(``cpu_set``), so a batch job confined to its allocation, as Slurm's cgroup cpuset confines it,
+starts one run per physical core it holds; the cores come from the kernel's topology files
+(``cores_in``). No scheduler's environment variables are read: where a scheduler does not
+confine the job, ``--workers`` sets the count.
 
 No Qt here. The window calls ``run_many`` from a worker thread and draws from the callbacks.
 
@@ -1257,14 +1262,64 @@ def dump_record(doc: dict, path: Path) -> None:
         f.write("\n")
 
 
+CPU_TOPOLOGY = Path("/sys/devices/system/cpu")
+"""Where Linux describes which logical CPUs are threads of one core; tests point it elsewhere."""
+
+
+def cpu_set() -> frozenset[int] | None:
+    """The logical CPUs this process may run on, where that is fewer than the machine has: a
+    batch scheduler's allocation (Slurm's cgroup cpuset), ``taskset``, ``numactl``. None where
+    the system has no such call (Windows, macOS) and where the set is the whole machine."""
+    try:
+        cpus = os.sched_getaffinity(0)
+    except (AttributeError, OSError):
+        return None
+    machine = os.cpu_count()
+    if not cpus or machine is None or len(cpus) >= machine:
+        return None
+    return frozenset(cpus)
+
+
+def cores_in(cpus: Iterable[int]) -> int | None:
+    """How many physical cores the logical CPUs belong to, a core counted once however many of
+    its threads are in the set, read from ``CPU_TOPOLOGY`` (each CPU's ``core_cpus_list``, or
+    ``thread_siblings_list`` on kernels before 5.7). None if any CPU's entry cannot be read."""
+    seen = set()
+    for cpu in cpus:
+        topology = CPU_TOPOLOGY / f"cpu{cpu}" / "topology"
+        for name in ("core_cpus_list", "thread_siblings_list"):
+            try:
+                seen.add((topology / name).read_text(encoding="ascii").strip())
+                break
+            except OSError:
+                continue
+        else:
+            return None
+    return len(seen)
+
+
 def cores() -> int:
     """The physical processor cores, the default for every count of runs or processes: psutil's,
-    or ``os.cpu_count()`` where psutil cannot tell."""
-    return psutil.cpu_count(logical=False) or os.cpu_count() or 1
+    or ``os.cpu_count()`` where psutil cannot tell. On Linux, in a set of CPUs narrower than the
+    machine (``cpu_set``), the physical cores in that set; where the topology cannot be read,
+    the set's size times the machine's ratio of cores to logical processors, rounded up."""
+    physical = psutil.cpu_count(logical=False)
+    cpus = cpu_set()
+    if cpus is not None:
+        n = cores_in(cpus)
+        if n is not None:
+            return max(1, n)
+        logical = os.cpu_count() or len(cpus)
+        return max(1, -(-len(cpus) * (physical or logical) // logical))
+    return physical or os.cpu_count() or 1
 
 
 def processors() -> int:
-    """The logical processors, hyperthreads counted: the most runs at once a user may set."""
+    """The logical processors, hyperthreads counted: the most runs at once a user may set. On
+    Linux, in a set of CPUs narrower than the machine (``cpu_set``), the size of the set."""
+    cpus = cpu_set()
+    if cpus is not None:
+        return len(cpus)
     return os.cpu_count() or 1
 
 
