@@ -11,12 +11,16 @@ from __future__ import annotations
 import dataclasses
 import itertools
 import json
+import os
 import re
+import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 import jsonschema
+import psutil
 import pytest
 
 from mobcal import batch, cli, estimate, fortran, methods, parameters, run, settings
@@ -966,6 +970,103 @@ def test_an_interrupt_kills_the_program_it_was_waiting_for(tmp_path, monkeypatch
         run.run_one(job, launcher)
     assert procs and procs[0].wait(timeout=15) is not None
     assert time.perf_counter() - t0 < 15
+
+
+posix = pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+
+
+@posix
+def test_a_binary_killed_by_the_signal_that_stops_the_batch_reports_stopped(tmp_path):
+    """A scheduler signals the binaries as well as the driver; a binary that dies of the signal
+    before the stop is set waits for the stop, and counts stopped when it comes."""
+    job = Job(write_input(tmp_path / "s.mfj", "sleep 30"), "he", 1, tmp_path / "runs")
+    stop = Stop()
+
+    def kill_then_stop():
+        while not (procs := list(stop._procs)):
+            time.sleep(0.05)
+        os.kill(procs[0].pid, signal.SIGTERM)
+        time.sleep(1.0)  # the run sees its binary die well before the stop
+        stop()
+
+    run.threading.Thread(target=kill_then_stop, daemon=True).start()
+    r = run_many([job], 1, launcher=launcher, stop=stop).results[0]
+    assert r.status == "stopped" and r.returncode == -signal.SIGTERM
+
+
+@posix
+def test_a_binary_killed_by_a_signal_with_no_stop_is_a_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(run, "SIGNALLED_GRACE", 0.5)
+    job = Job(write_input(tmp_path / "s.mfj", "sleep 30"), "he", 1, tmp_path / "runs")
+    stop = Stop()
+
+    def kill():
+        while not (procs := list(stop._procs)):
+            time.sleep(0.05)
+        os.kill(procs[0].pid, signal.SIGKILL)
+
+    run.threading.Thread(target=kill, daemon=True).start()
+    r = run_many([job], 1, launcher=launcher, stop=stop).results[0]
+    assert r.status == "failed" and r.returncode == -signal.SIGKILL
+
+
+def fake_bin_dir(tmp_path: Path) -> Path:
+    """A ``MOBCAL_BIN_DIR`` whose binaries are the stand-in, for ``mobcal run`` in a subprocess."""
+    d = tmp_path / "bin"
+    d.mkdir()
+    for gas in fortran.GASES:
+        p = d / fortran.binary_name(gas)
+        p.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{FAKE}' {gas}\n", encoding="utf-8")
+        p.chmod(0o755)
+    return d
+
+
+@posix
+@pytest.mark.parametrize("signum, how", [
+    (signal.SIGTERM, "alone"),     # kill PID
+    (signal.SIGTERM, "binaries"),  # a scheduler's time limit or scancel: every process of the job
+    (signal.SIGTERM, "twice"),     # the scheduler's, and srun's or a trap's forwarded copy
+    (signal.SIGINT, "alone"),      # Ctrl+C, which the binaries in their own sessions never see
+])
+def test_mobcal_run_stops_cleanly_on_a_signal_and_resumes(tmp_path, signum, how):
+    """Mid-batch, the signal ends ``mobcal run`` as Stop does: the summary is written, every run
+    is recorded stopped, the exit status is 128 + the signal, and ``--skip-done`` finishes it."""
+    inp = write_input(tmp_path / "s.mfj", "sleep 3")
+    out = tmp_path / "runs"
+    argv = [sys.executable, "-m", "mobcal.cli", "run", str(inp), "--seeds", "1,2,3,4",
+            "--workers", "2", "--out", str(out)]
+    env = {**os.environ, "MOBCAL_BIN_DIR": str(fake_bin_dir(tmp_path))}
+    proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True)
+    t0 = time.perf_counter()
+    while len(list(out.glob("*/stdout.log"))) < 2:
+        assert time.perf_counter() - t0 < 30, "the runs never started"
+        time.sleep(0.05)
+    time.sleep(0.3)
+    binaries = psutil.Process(proc.pid).children(recursive=True)
+    assert len(binaries) == 2
+    if how == "binaries":
+        for child in binaries:
+            child.send_signal(signum)
+    proc.send_signal(signum)
+    if how == "twice":
+        time.sleep(0.05)
+        proc.send_signal(signum)
+    text, _ = proc.communicate(timeout=60)
+    assert proc.returncode == 128 + signum, text
+    assert f"stopped by {signal.Signals(signum).name}" in text and "Traceback" not in text
+    runs = json.loads((out / run.SUMMARY_JSON).read_text(encoding="utf-8"))["runs"]
+    assert [r["status"] for r in runs] == ["stopped"] * 4, text
+    started = [json.loads(p.read_text(encoding="utf-8")) for p in out.glob("*/record.json")]
+    assert len(started) == 2 and all(r["status"] == "stopped" for r in started)
+    assert not any(b.is_running() for b in binaries)  # none left behind in its own session
+
+    if signum == signal.SIGTERM and how == "alone":
+        again = subprocess.run([*argv, "--skip-done"], env=env, capture_output=True, text=True,
+                               timeout=60)
+        assert again.returncode == 0, again.stdout + again.stderr
+        runs = json.loads((out / run.SUMMARY_JSON).read_text(encoding="utf-8"))["runs"]
+        assert [r["status"] for r in runs] == ["ok"] * 4
 
 
 def _interrupt_once(wait):

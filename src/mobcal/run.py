@@ -41,6 +41,10 @@ whole process tree, and the runs it ended report ``stopped`` and keep their dire
 partial records. ``Stop.drain`` is the gentler half: no run starts after it, the runs in flight
 finish as usual, and every job not yet started comes back ``waiting``, without a directory or a
 record, so the caller knows exactly which runs are left (the window's Pause queue).
+``stop_on_signals`` makes the first SIGINT or SIGTERM a ``Stop`` (``mobcal run`` under Ctrl+C,
+``kill``, or a batch scheduler's time limit or cancel). A scheduler signals every process of the
+job, so a binary may die of the signal before the stop is set; a run whose binary died of a
+signal waits ``SIGNALLED_GRACE`` seconds for a stop and reports stopped if one comes.
 
 A job with ``split=W`` is one calculation across W processes, with the serial result exactly.
 Each worker runs in ``<run_dir>/wNN/`` with a ``mobcal.in`` naming it worker ``w`` of ``W``;
@@ -162,6 +166,8 @@ CSV_COLUMNS = ("name", "input", "gas", "seed", "rng", "method", *settings.NAMES,
 BLOCK_GLOB = "block-*.dat"
 CLAIM_GLOB = "claim-*"  # a claiming worker's claim files, in the run directory
 POLL_SECONDS = 0.25  # how often a split run counts its workers' block files
+SIGNALLED_GRACE = 5.0  # how long a run whose binary died of a signal waits for the batch's stop
+STOP_SIGNALS = tuple(getattr(signal, n) for n in ("SIGINT", "SIGTERM") if hasattr(signal, n))
 # What a successful split run does with its scratch (the worker folders, the claim files and the
 # block files in the run directory): ``delete`` removes all three; ``zip`` removes the first two
 # and packs the block files into BLOCKS_ZIP; ``keep`` leaves everything, for measurement.
@@ -504,6 +510,10 @@ class Stop:
     def is_set(self) -> bool:
         return self._event.is_set()
 
+    def wait(self, timeout: float) -> bool:
+        """Wait up to ``timeout`` seconds for the stop; whether it came."""
+        return self._event.wait(timeout)
+
     def drain(self) -> None:
         """Start nothing more; let what is running finish."""
         self._drain.set()
@@ -550,6 +560,49 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         proc.kill()
     except OSError:
         pass
+
+
+class stop_on_signals:
+    """In the main thread, the first SIGINT or SIGTERM calls ``action`` (a ``Stop``) and is kept
+    in ``signum``. After it, a SIGINT does what it did before the block (a second Ctrl+C, a
+    KeyboardInterrupt), and a SIGTERM is ignored: a scheduler's signal can arrive twice (once
+    from the scheduler, once forwarded by ``srun`` or a job script's ``trap``), and SIGKILL
+    remains its end. Leaving the block puts the handlers back. Outside the main thread, where
+    Python allows no handler, it does nothing.
+
+        with stop_on_signals(stop) as signalled:
+            summary = run_many(jobs, stop=stop)
+        if signalled.signum: ...
+    """
+
+    def __init__(self, action: Callable[[], None]) -> None:
+        self.action = action
+        self.signum: int | None = None
+        self._before: dict[int, object] = {}
+
+    def __enter__(self) -> stop_on_signals:
+        if threading.current_thread() is threading.main_thread():
+            for s in STOP_SIGNALS:
+                self._before[s] = signal.signal(s, self._handle)
+        return self
+
+    def _restore(self) -> None:
+        for s, h in self._before.items():
+            signal.signal(s, h if h is not None else signal.SIG_DFL)
+        self._before = {}
+
+    def _handle(self, signum: int, frame: object) -> None:
+        if self.signum is not None:  # a SIGTERM after the stop began
+            return
+        self.signum = signum
+        sigint = getattr(signal, "SIGINT", None)
+        if sigint in self._before:
+            h = self._before.pop(sigint)
+            signal.signal(sigint, h if h is not None else signal.SIG_DFL)
+        self.action()
+
+    def __exit__(self, *exc: object) -> None:
+        self._restore()
 
 
 def default_launcher(job: Job) -> Sequence[str]:
@@ -675,6 +728,9 @@ def run_one(job: Job, launcher: Launcher | None = None, *,
     else:
         r = _run_serial(job, command, staged, pset, _running)
     r = dataclasses.replace(r, parameters=pset.record(), table=pset)
+    if (not r.ok and _running is not None and not _running.is_set()
+            and r.returncode is not None and r.returncode < 0):
+        _running.wait(SIGNALLED_GRACE)  # killed by the signal that is about to stop the batch?
     if not r.ok and _running is not None and _running.is_set():
         r = dataclasses.replace(r, stopped=True, message=f"stopped ({r.message})")
     extra = {}

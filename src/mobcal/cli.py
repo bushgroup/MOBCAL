@@ -32,7 +32,13 @@ seed, prints how they will use the cores and about how long they will take
 as it lands, and writes
 ``summary.csv`` and ``summary.json`` covering every run in the output folder, which can hold a
 whole study. It refuses a run whose directory holds a different input of the same name, and
-with ``--skip-done`` leaves out the runs the folder already holds complete. With ``--split W``
+with ``--skip-done`` leaves out the runs the folder already holds complete. Ctrl+C or SIGTERM
+(``kill``, a batch scheduler's time limit or cancel) stops the batch as the window's Stop does:
+the running binaries are killed, every run not finished is recorded stopped, the summary
+files are written, and the exit status is 128 plus the signal's number; a second Ctrl+C ends
+the program at once, a second SIGTERM is ignored. In a batch job's script it is started with
+``exec``, or under a ``trap`` that waits for it: the scheduler kills what is left of a job step
+the moment the script's own shell exits, and the shell exits on SIGTERM. With ``--split W``
 each calculation runs across W processes and reports the serial result exactly; ``--split
 auto`` lets ``mobcal.estimate.allocate`` choose the runs in flight and each run's split, in
 the ``--mode`` given (balanced by default); ``--mode`` alone implies ``--split auto``, and with
@@ -89,6 +95,7 @@ import dataclasses
 import glob
 import os
 import re
+import signal
 import sys
 from pathlib import Path
 
@@ -103,7 +110,9 @@ from mobcal.run import (
     SCRATCH_MODES,
     Job,
     Result,
+    Stop,
     run_many,
+    stop_on_signals,
 )
 
 DEFAULT_OUT = Path("runs")
@@ -712,9 +721,15 @@ def _run(args: argparse.Namespace) -> int:
         if n and n % 40 == 0 or n == total:
             print(f"    {job.label}: {n}/{total} blocks", flush=True)
 
-    summary = run_many(plan.jobs, plan.workers, progress, blocks=blocks)
-    csv_path, json_path = summary.write(args.out)
+    stop = Stop()
+    with stop_on_signals(stop) as signalled:  # Ctrl+C, kill, a scheduler's time limit or cancel
+        summary = run_many(plan.jobs, plan.workers, progress, blocks=blocks, stop=stop)
+        csv_path, json_path = summary.write(args.out)
     print(f"{summary}; wrote {csv_path} and {json_path}")
+    if signalled.signum is not None:
+        print(f"stopped by {signal.Signals(signalled.signum).name}; the same command with "
+              "--skip-done runs what is left", flush=True)
+        return 128 + signalled.signum
     return 1 if summary.failed else 0
 
 

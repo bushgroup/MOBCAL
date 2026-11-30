@@ -27,6 +27,7 @@ failed. No Qt here.
 from __future__ import annotations
 
 import platform
+import signal
 import sys
 import tempfile
 import time
@@ -36,7 +37,7 @@ from pathlib import Path
 import mobcal
 from mobcal import fortran, methods, parameters
 from mobcal.io.outfile import OutFile
-from mobcal.run import Job, run_one
+from mobcal.run import Job, Stop, run_one, stop_on_signals
 
 CHOLINE_SEED = 5013489
 CHOLINE_RNG = "ranlux"  # the generator the 2012 output was produced with
@@ -126,7 +127,8 @@ def _start(gas: str) -> Callable[[], tuple[bool, str, list[str]]]:
         with tempfile.TemporaryDirectory(prefix="mobcal-self-check-") as td:
             inp = Path(td) / "hbr.mfj"
             inp.write_text(_UNDEFINED_ELEMENT, encoding="latin-1", newline="\n")
-            r = run_one(Job(inp, gas, 1, Path(td) / "runs"), lambda _job: [str(binary)])
+            r = run_one(Job(inp, gas, 1, Path(td) / "runs"), lambda _job: [str(binary)],
+                        _running=_stop)
         ok = not r.ok and r.returncode == 1 and "type not defined" in r.message
         return ok, f"{gas}: the binary starts and refuses an undefined element", (
             [] if ok else [f"expected the refusal, got: {r.message or 'a completed run'}"])
@@ -139,9 +141,9 @@ def _choline() -> tuple[bool, str, list[str]]:
     ref = OutFile.read(ex / "sample-output" / "Choline_He.out").cross_sections
     with tempfile.TemporaryDirectory(prefix="mobcal-self-check-") as td:
         r = run_one(Job(ex / "Choline.mfj", "he", CHOLINE_SEED, Path(td),
-                        generator=CHOLINE_RNG))
+                        generator=CHOLINE_RNG), _running=_stop)
     if not r.ok:
-        return False, "choline in helium", [r.message]
+        return False, "choline in helium" + (", stopped" if r.stopped else ""), [r.message]
     detail, ok = [], True
     for k in ("PA", "EHS", "TM"):
         got, want = r.cross_sections.get(k), ref.get(k)
@@ -153,18 +155,32 @@ def _choline() -> tuple[bool, str, list[str]]:
                 "output"), detail
 
 
+_stop = Stop()
+"""The stop of the self-check under way, which kills its running binary (``run``)."""
+
+
 def run(choline: bool = False, report: Path | None = None) -> int:
-    """Run the stages, print the report, and return the exit status: 0 if all passed."""
+    """Run the stages, print the report, and return the exit status: 0 if all passed. Ctrl+C
+    or SIGTERM kills the running binary, ends the check with the report so far, and returns 128
+    plus the signal's number."""
+    global _stop
+    _stop = Stop()
     rep = _Report(report)
     rep.line(f"mobcal self-check, {time.strftime('%Y-%m-%d %H:%M:%S')}")
     t0 = time.perf_counter()
-    rep.stage(_version)
-    rep.stage(_parameters)
-    if rep.stage(_binaries):
-        for gas in fortran.GASES:
-            rep.stage(_start(gas))
-        if choline:
-            rep.stage(_choline)
+    with stop_on_signals(_stop) as signalled:
+        rep.stage(_version)
+        rep.stage(_parameters)
+        if rep.stage(_binaries) and not _stop.is_set():
+            for gas in fortran.GASES:
+                if not _stop.is_set():
+                    rep.stage(_start(gas))
+            if choline and not _stop.is_set():
+                rep.stage(_choline)
+    if signalled.signum is not None:
+        name = signal.Signals(signalled.signum).name
+        rep.line(f"self-check stopped by {name} after {time.perf_counter() - t0:.1f} s")
+        return 128 + signalled.signum
     verdict = "passed" if not rep.failed else f"FAILED ({rep.failed} of {rep.stages} stages)"
     rep.line(f"self-check {verdict} in {time.perf_counter() - t0:.1f} s")
     return 1 if rep.failed else 0
