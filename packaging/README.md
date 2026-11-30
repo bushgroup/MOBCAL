@@ -152,10 +152,17 @@ output. The packages are kept as the run's `package-<os>-<arch>` artifacts.
 
 The version is declared in three places, `pyproject.toml`, `mobcal.__version__` and
 `MyAppVersion` in `mobcal.iss`, in PEP 440's normalized spelling (`2.0.0rc1`, not
-`2.0.0-rc.1`), and `tools/check_public.py` fails unless the three agree.
+`2.0.0-rc.1`), and recorded in `uv.lock` by `uv lock`. The macOS download in `docs/install.md`
+and `docs/tutorial-macos.md` sets the release it fetches in a `v=` line: at a release, that
+release; while `main` carries a development version, the last release, which is what a reader
+can download. `tools/check_public.py` fails unless all of these agree by those rules, and
+`tests/test_docs.py` holds the same rule for the `v=` lines. A search for the version string
+finds the declarations; a search for the previous release finds the `v=` lines. A commit that
+adds a place the version appears lists it here and adds its check to `tools/check_public.py`.
 
-1. One commit that changes the version and nothing else, in the three places, then `uv lock`.
-   `uv run tools/check_public.py` and `uv run pytest` pass before it is pushed.
+1. One commit that changes the version and nothing else, in the three declarations, `uv.lock`
+   (`uv lock`) and, for a release, the two `v=` lines. `uv run tools/check_public.py` and
+   `uv run pytest` pass before it is pushed.
 2. Once `ci` is green on that commit, an annotated tag on it, pushed:
    `git tag -a v<version> <commit> -m "MOBCAL <version>"`, `git push origin v<version>`.
 3. The tag runs `ci` again, and its `release` job checks that the tag names the version in
@@ -164,7 +171,8 @@ The version is declared in three places, `pyproject.toml`, `mobcal.__version__` 
    machine with no development tools on it, run `mobcal self-check --choline`, and
    publish the draft by hand.
 4. A second version-only commit moves `main` to the next development version (`2.0.1.dev0`
-   after `2.0.0`), so that no later build carries the released number.
+   after `2.0.0`), so that no later build carries the released number. It changes the three
+   declarations and `uv.lock`; the `v=` lines stay at the release just made.
 
 A pushed tag is never moved or deleted; a mistake in a release is fixed by the next version.
 

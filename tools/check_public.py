@@ -4,8 +4,10 @@ Every check here must pass in a bare public clone. Checks that need something a 
 ship -- a Fortran compiler, the lab repository -- are reported as SKIPPED when it is absent,
 never as FAIL.
 
-What it covers today: the package imports, the three version declarations agree (pyproject.toml,
-mobcal.__version__, packaging/mobcal.iss), the files under fortran/ are the pinned files
+What it covers today: the package imports, the version declarations agree (pyproject.toml,
+mobcal.__version__, packaging/mobcal.iss, uv.lock) and the macOS download's `v=` line in
+docs/install.md and docs/tutorial-macos.md names the right release (packaging/README.md
+§ Releasing lists every place), the files under fortran/ are the pinned files
 (the 2012 release plus the counted changes fortran/README.md lists), every element table
 under src/mobcal/parameters/ (each gas's default set and the named alternates) is its pinned
 file and loads and renders, the settings file under
@@ -69,6 +71,14 @@ def shipped_text_files() -> list[str]:
     return [p for p in out if os.path.isfile(p)]
 
 
+def _release(version: str) -> tuple[tuple[int, int, int] | None, bool]:
+    """The release a version names, and whether it is final (no a, b, rc or dev part)."""
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)((?:a|b|rc|\.dev)\d+)?", version)
+    if not m:
+        return None, False
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3))), m.group(4) is None
+
+
 def main() -> int:
     section("package")
     mobcal = importlib.import_module("mobcal")
@@ -82,6 +92,21 @@ def main() -> int:
     iss_version = iss.group(1) if iss else None
     check_true(f"packaging/mobcal.iss version {iss_version} == {proj['version']}",
                iss_version == proj["version"])
+    with open(os.path.join(ROOT, "uv.lock"), "rb") as f:
+        locked = next((p.get("version") for p in tomllib.load(f).get("package", [])
+                       if p.get("name") == "mobcal"), None)
+    check_true(f"uv.lock version {locked} == {proj['version']}", locked == proj["version"])
+    # The macOS download sets the version in one shell variable, `v=`: at a final version that
+    # version, and on a development or candidate version, a release no later than the one it
+    # leads to (the last release; tests/test_docs.py holds the same rule).
+    ours, final = _release(proj["version"])
+    for page in ("install.md", "tutorial-macos.md"):
+        with open(os.path.join(ROOT, "docs", page), encoding="utf-8") as f:
+            found = re.findall(r"^\s*v=(\S+)$", f.read(), re.M)
+        shown = _release(found[0])[0] if len(found) == 1 else None
+        ok = shown is not None and ours is not None and (shown == ours if final else shown <= ours)
+        check_true(f"docs/{page} macOS download v={', '.join(found) or 'missing'} "
+                   f"{'==' if final else '<='} the release of {proj['version']}", ok)
     check_true("license is GPL-3.0-or-later", proj.get("license") == "GPL-3.0-or-later")
     check_true("requires-python pins 3.12", proj.get("requires-python") == "==3.12.*")
 

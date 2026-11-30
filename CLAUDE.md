@@ -50,9 +50,10 @@ you are reading this file *without* that import, you have a public clone — the
 - **Outward-facing prose (README, `docs/`, user guide) follows the `manuscript-voice` skill**
   from the lab repo. Repo-internal prose (this file, docstrings, commit messages) does not.
 - **GPL-3.0, `LICENSE` as the 2012 release carried it, copyright University of Washington for the
-  new work.** Written from the first commit (2026-10-21) as if public. The version is declared in
-  `pyproject.toml` and `mobcal.__version__` (and in the installer scripts once they exist);
-  `check_public.py` fails unless they agree.
+  new work.** Written from the first commit (2026-10-21) as if public.
+- **Every place the version appears is listed in `packaging/README.md` § Releasing and checked by
+  `check_public.py`**: the declarations, `uv.lock`, and the docs' macOS download `v=` lines (the
+  last release while `main` is a dev version). A commit that adds a place updates both, in itself.
 
 ## Maintaining this file
 
