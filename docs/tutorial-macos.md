@@ -20,7 +20,7 @@ are commands typed in Terminal, which is in Applications ▸ Utilities.
    window:
 
    ```
-   v=2.2.0
+   v=2.2.1
    curl -fL -o ~/Downloads/mobcal-$v-macos-arm64.tar.gz \
      https://github.com/bushgroup/MOBCAL/releases/download/v$v/mobcal-$v-macos-arm64.tar.gz
    ```
