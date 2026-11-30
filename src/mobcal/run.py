@@ -567,8 +567,11 @@ class stop_on_signals:
     in ``signum``. After it, a SIGINT does what it did before the block (a second Ctrl+C, a
     KeyboardInterrupt), and a SIGTERM is ignored: a scheduler's signal can arrive twice (once
     from the scheduler, once forwarded by ``srun`` or a job script's ``trap``), and SIGKILL
-    remains its end. Leaving the block puts the handlers back. Outside the main thread, where
-    Python allows no handler, it does nothing.
+    remains its end. Leaving the block puts the handlers back, except that after a signal
+    SIGTERM stays ignored, since the program is ending: a copy that arrives just after the
+    summary is written would otherwise kill it before it reports the stop and exits with 128
+    plus the signal (seen on a macOS runner, the copy 50 ms after the first). Outside the main
+    thread, where Python allows no handler, it does nothing.
 
         with stop_on_signals(stop) as signalled:
             summary = run_many(jobs, stop=stop)
@@ -602,6 +605,10 @@ class stop_on_signals:
         self.action()
 
     def __exit__(self, *exc: object) -> None:
+        sigterm = getattr(signal, "SIGTERM", None)
+        if self.signum is not None and sigterm in self._before:
+            del self._before[sigterm]
+            signal.signal(sigterm, signal.SIG_IGN)
         self._restore()
 
 

@@ -1010,6 +1010,29 @@ def test_a_binary_killed_by_a_signal_with_no_stop_is_a_failure(tmp_path, monkeyp
     assert r.status == "failed" and r.returncode == -signal.SIGKILL
 
 
+@posix
+def test_after_a_signal_sigterm_stays_ignored_to_the_end(monkeypatch):
+    """A forwarded copy of the signal that lands after the summary is written must not kill
+    the program before it exits with 128 + the signal; without a signal the handlers are put
+    back as they were."""
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        stop = Stop()
+        with run.stop_on_signals(stop) as signalled:
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.1)  # the handler runs in the main thread at the next bytecode
+            assert stop.is_set() and signalled.signum == signal.SIGTERM
+            os.kill(os.getpid(), signal.SIGTERM)  # the forwarded copy: ignored
+        assert signal.getsignal(signal.SIGTERM) == signal.SIG_IGN
+        os.kill(os.getpid(), signal.SIGTERM)  # after the block, still ignored
+        assert signal.getsignal(signal.SIGINT) == signal.default_int_handler
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    with run.stop_on_signals(Stop()):
+        pass
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
 def fake_bin_dir(tmp_path: Path) -> Path:
     """A ``MOBCAL_BIN_DIR`` whose binaries are the stand-in, for ``mobcal run`` in a subprocess."""
     d = tmp_path / "bin"
