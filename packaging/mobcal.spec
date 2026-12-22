@@ -19,6 +19,8 @@
 # script; COLLECT keeps one copy of what they share. The third-party runtime dependencies are cclib, which `ccs-ion import` loads
 # to read an ORCA output, with numpy, scipy and periodictable under it (PyInstaller's own hooks
 # cover numpy and scipy; periodictable's tables are collected here because no hook does), and
+# RDKit, which `ccs-ion type` loads to assign MMFF94 types (the modules it imports and the
+# libraries they link; Pillow and RDKit's data files stay out, and its license goes in), and
 # PySide6-Essentials, which only mobcal.app imports and PyInstaller's hook collects with the
 # Qt plugins QtCore, QtGui and QtWidgets need. On Linux, Qt >= 6.5's xcb platform plugin needs
 # libxcb-cursor.so.0, which many desktops lack; the build machine's copy is collected beside
@@ -92,8 +94,10 @@ def _analysis(script):
                 os.path.join("mobcal", "app", "icons")),
                (os.path.join(ROOT, "docs", "*.md"), "docs"),
                (os.path.join(ROOT, "docs", "images", "*.png"), os.path.join("docs", "images"))]
-              + collect_data_files("periodictable"),
-        hiddenimports=[],
+              + collect_data_files("periodictable") + collect_data_files(
+                  "rdkit", include_py_files=False, includes=["license.txt"]),
+        # rdkit.Chem.rdForceFieldHelpers imports this one from compiled code, unseen by the Analysis.
+        hiddenimports=["rdkit.ForceField.rdForceField"],
         hookspath=[],
         hooksconfig={},
         runtime_hooks=[],
@@ -102,7 +106,7 @@ def _analysis(script):
         # Windows). Nothing mobcal runs reaches them; build_bundle.py's import check runs the
         # path that loads scipy. tkinter is not the window's toolkit.
         excludes=["tkinter", "_tkinter", "pytest", "_pytest", "pluggy", "setuptools",
-                  "_distutils_hack", "pkg_resources"],
+                  "_distutils_hack", "pkg_resources", "PIL"],
         noarchive=False,
     )
 
@@ -155,12 +159,14 @@ if not any(name == "mobcal.selfcheck" for name, *_ in a.pure):
 
 _pure = {name for name, *_ in a.pure}
 _import = {"mobcal.io.structure", "cclib.io.ccio", "cclib.parser.orcaparser",
-           "cclib.parser.gaussianparser"}
+           "cclib.parser.gaussianparser", "mobcal.io.smiles", "rdkit.Chem",
+           "rdkit.ForceField"}
 if not _import <= _pure:
     raise RuntimeError(f"Refusing to build: {sorted(_import - _pure)} are not in the bundle, so "
                        "`ccs-ion import` could not read an ORCA output or recognize a Gaussian "
-                       "one. The Analysis did not follow cli.py's import of mobcal.io.structure "
-                       "or its import of cclib.")
+                       "one, or `ccs-ion type` could not assign MMFF94 types. The Analysis did "
+                       "not follow cli.py's import of mobcal.io.structure or mobcal.io.smiles, or "
+                       "theirs of cclib or RDKit.")
 
 # The window's modules are pure Python; Qt's are extension modules, so among the binaries.
 _window = {"mobcal.app", "mobcal.app.window"}

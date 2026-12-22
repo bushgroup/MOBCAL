@@ -22,6 +22,7 @@ executables share one entry script, which picks the command by its own name.
     mobcal render-parameters he|n2 [DIR] [--method KEY|PATH] [--parameters PATH|NAME]
     ccs-ion import SOURCE [--charges KEY|uniform] [--net-charge Q] [--gas he|n2|both]
                    [--mmff94] [-o OUT.ion.json] [--force]
+    ccs-ion type ION.ion.json --smiles SMILES [-o OUT.ion.json] [--force]
     ccs-ion export ION.ion.json [--gas he|n2|both] [--parameters PATH|NAME] [-o OUT.mfj]
                    [--force]
     ccs-result unpack RESULT.result.json [-o DIR] [--force]
@@ -71,6 +72,8 @@ have an MMFF94 type, which is the same for both gases. A ``.mfj``, the 2012 layo
 columns of MobCal-MPI or of the 2018 MMFF94 programs, is
 taken with its own charges (``--charges`` and ``--net-charge`` are refused), and written as
 ``SOURCE-STEM.ion.json`` by default.
+``type`` writes the ion file again with the MMFF94 type of each atom, assigned by RDKit from a
+SMILES of the ion (``mobcal.io.smiles``), and prints the types.
 ``export`` writes the ``.mfj`` the 2012 program reads from an ion file, each element's key from
 the table of each gas asked for (both by default, which must agree), as a run stages it; with
 ``--parameters 2018``, the nine columns the 2018 exp-6 programs read, which are the same for
@@ -324,6 +327,17 @@ def ion_parser() -> argparse.ArgumentParser:
     m.add_argument("--force", action="store_true",
                    help="Replace OUT.ion.json if it exists.")
 
+    t = command("type", "Assign the MMFF94 type of each atom of an ion file from a SMILES of the "
+                "ion, with RDKit, for the exp-6 potential.")
+    t.add_argument("ion", type=Path, metavar="ION.ion.json", help="The ion file.")
+    t.add_argument("--smiles", required=True, metavar="SMILES",
+                   help="A SMILES of the ion as charged, its protonation site included, in quotes. "
+                        "It gives the bond orders and formal charges; the geometry must have the "
+                        "same bonds.")
+    t.add_argument("-o", "--out", type=Path, default=None, metavar="OUT.ion.json",
+                   help="The ion file to write. Default: ION_mmff94.ion.json beside the ion file.")
+    t.add_argument("--force", action="store_true", help="Replace OUT.ion.json if it exists.")
+
     x = command("export", "Write the .mfj the 2012 program reads from an ion file.")
     x.add_argument("ion", type=Path, metavar="ION.ion.json", help="The ion file.")
     x.add_argument("--gas", choices=(*fortran.GASES, "both"), default="both",
@@ -515,7 +529,7 @@ def main(argv: list[str] | None = None) -> int:
 def ccs_ion(argv: list[str] | None = None) -> int:
     """The ``ccs-ion`` command."""
     args = ion_parser().parse_args(argv)
-    return _import(args) if args.cmd == "import" else _export(args)
+    return {"import": _import, "type": _type, "export": _export}[args.cmd](args)
 
 
 def ccs_result(argv: list[str] | None = None) -> int:
@@ -585,6 +599,29 @@ def _import_mfj(args: argparse.Namespace, gases: tuple[str, ...]) -> int:
           + (f"net charge {i.molecular_charge:+d}" if i.molecular_charge is not None
              else "no integer net charge")
           + f", every element {_checked(gases)}")
+    return 0
+
+
+def _type(args: argparse.Namespace) -> int:
+    from mobcal.io import ion, smiles
+    out = args.out or args.ion.with_name(f"{ion.stem(args.ion)}_mmff94{ion.SUFFIX}")
+    try:
+        if not ion.is_ion(args.ion) or not ion.is_ion(out):
+            raise ion.IonError(f"{args.ion if not ion.is_ion(args.ion) else out}: `ccs-ion type` "
+                               f"reads and writes ion files, named X{ion.SUFFIX}; `ccs-ion import` "
+                               "makes one")
+        typed = smiles.assign(ion.Ion.read(args.ion), args.smiles)
+        i = dataclasses.replace(typed.ion, written=ion.now(), written_by=ion.written_by())
+        i.write(out, overwrite=args.force)
+    except (ion.IonError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(f"wrote {out}: the MMFF94 type of {i.atoms} atoms, assigned by {typed.program} from "
+          f"{typed.smiles}\n  atom      type\n{typed.table()}")
+    for atoms in typed.interchangeable:
+        types = ", ".join(str(i.per_atom["mmff94_types"][k - 1]) for k in atoms)
+        print(f"note: atoms {', '.join(map(str, atoms))} have the same bonds and got types "
+              f"{types}; the SMILES does not say which atom is which", file=sys.stderr)
     return 0
 
 

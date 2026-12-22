@@ -13,6 +13,7 @@
 - [`mobcal methods-text`](#mobcal-methods-text): Print the methods paragraph for runs.
 - [`mobcal render-parameters`](#mobcal-render-parameters): Write the table and the settings the program reads into a directory, for running the program there by hand.
 - [`ccs-ion import`](#ccs-ion-import): Write an ion file from an ORCA output, a Gaussian output, or an .xyz file, with the charges you name, or from a .mfj, with its own.
+- [`ccs-ion type`](#ccs-ion-type): Assign the MMFF94 type of each atom of an ion file from a SMILES of the ion, with RDKit, for the exp-6 potential.
 - [`ccs-ion export`](#ccs-ion-export): Write the .mfj the 2012 program reads from an ion file.
 - [`ccs-result unpack`](#ccs-result-unpack): Write the ion and method of a result file back as files, to run the calculation again.
 
@@ -147,6 +148,19 @@ usage: ccs-ion import [-h] [--charges KEY] [--net-charge Q] [--gas {he,n2,both}]
 - `--gas {he,n2,both}`: Whose element table the atoms must be in. Default: both.
 - `--mmff94`: Check that each element has an MMFF94 type, which the methods 2018-he and 2018-n2 need, instead of a row in the element table of a gas. Chlorine, bromine, and iodine have types and no row.
 - `-o OUT.ion.json, --out OUT.ion.json`: The ion file to write. Default: SOURCE-STEM_KEY.ion.json in the current directory, or SOURCE-STEM.ion.json for a .mfj.
+- `--force`: Replace OUT.ion.json if it exists.
+
+## ccs-ion type
+
+Assign the MMFF94 type of each atom of an ion file from a SMILES of the ion, with RDKit, for the exp-6 potential.
+
+```
+usage: ccs-ion type [-h] --smiles SMILES [-o OUT.ion.json] [--force] ION.ion.json
+```
+
+- `ION.ion.json`: The ion file.
+- `--smiles SMILES`: A SMILES of the ion as charged, its protonation site included, in quotes. It gives the bond orders and formal charges; the geometry must have the same bonds.
+- `-o OUT.ion.json, --out OUT.ion.json`: The ion file to write. Default: ION_mmff94.ion.json beside the ion file.
 - `--force`: Replace OUT.ion.json if it exists.
 
 ## ccs-ion export

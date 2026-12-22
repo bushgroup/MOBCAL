@@ -13,8 +13,8 @@ Columns given win over the types, and are not compared with them. Refused, namin
 another element than the atom's (most often a Tinker type number, ``mobcal.mmff94``), and a value
 that is not positive. An atom with α = 0 has no well, and a trajectory near it does not conserve
 energy (Lee et al., Analyst 2017, 142, 4295). An ion with neither the columns nor the types is
-refused with the ways to give them. Nothing here assigns a type. A program that does puts its
-types in ``mmff94_types`` and its name in that column's ``source``, and the rest follows.
+refused with the ways to give them. Nothing here assigns a type; ``mobcal.io.smiles`` does, from a
+SMILES, and names itself in the ``source`` of ``mmff94_types``.
 
 ``Parameters.source`` says where each column came from, in the words of an ion file's
 ``columns.*.source``, and ``filled`` returns the ion with the looked-up columns declared so.
@@ -63,8 +63,8 @@ _TABLE = {"masses": mmff94.MASS, **dict.fromkeys(VDW, mmff94.VDW)}
 
 ROUTES = ("an exp-6 calculation needs the mass and the MMFF94 parameters alpha, N, A, and G of "
           "every atom: import a nine-column .mfj, which carries them, or a Tinker .xyz with its "
-          "MMFF94 atom types, or add the MMFF94 type of each atom to the ion file as "
-          f"{TYPES}")
+          "MMFF94 atom types, or give the ion file the MMFF94 type of each atom as "
+          f"{TYPES}, which `ccs-ion type` assigns from a SMILES")
 NINE_UNDER_LJ = ("its atom lines carry the nine columns of the 2018 MMFF94 programs, which a 12-6 "
                  "calculation does not read; run it under 2018-he or 2018-n2, or `ccs-ion "
                  "import` it into an ion file, which runs under every method")

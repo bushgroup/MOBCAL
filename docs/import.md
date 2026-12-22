@@ -251,14 +251,14 @@ use none of them. An ion file provides them in one of two ways:
 
 - as given, in the columns `masses`, `mmff94_alpha`, `mmff94_n`, `mmff94_a`, and `mmff94_g`, which an
   import from a nine-column `.mfj` of either layout writes;
-- by type, in the column `mmff94_types`, which an import from a Tinker `.xyz` file writes. MOBCAL
+- by type, in the column `mmff94_types`, which `ccs-ion type` assigns from a SMILES
+  ([below](#types-from-a-smiles)) and an import from a Tinker `.xyz` file writes. MOBCAL
   looks up the parameters of each type in the two tables of the 2018 release, which it ships
   unchanged but for their line ends.
 
 Values given are used even where the file also carries types. An ion file from any other source can
 carry types added by hand: an `mmff94_types` array with one MMFF94 type per atom, and its declaration
-under `columns` with the unit `"1"` and a `source` that says how the types were assigned. MOBCAL does
-not assign types.
+under `columns` with the unit `"1"` and a `source` that says how the types were assigned.
 
 The release gives one mass per MMFF94 type, the isotopic mass for C, N, O, F, P, S, and I and the
 average mass for the other elements. Where its table lists a type more than once, the last entry
@@ -285,6 +285,68 @@ gives it as `choline_key.mfj`. It is the same for both gases.
 
 1. Lee, J. W.; Davidson, K. L.; Bush, M. F.; Kim, H. I. *Analyst* 2017, 142, 4289-4298.
    https://doi.org/10.1039/c7an01276d
+
+## Types from a SMILES
+
+To assign the MMFF94 types of an ion that has none, give `ccs-ion type` its ion file and a SMILES of
+the ion:
+
+```
+ccs-ion type choline_sp_chelpg.ion.json --smiles "C[N+](C)(C)CCO"
+```
+
+It writes `choline_sp_chelpg_mmff94.ion.json`, i.e., the same ion with the `mmff94_types` column, and
+prints the type of every atom. RDKit assigns the types to the molecule the SMILES describes, and each
+type goes to the atom with the same bonds in the geometry. The `source` of the column names the version
+of RDKit and the SMILES:
+
+```
+wrote choline_sp_chelpg_mmff94.ion.json: the MMFF94 type of 21 atoms, assigned by RDKit 2026.09.3 from C[N+](C)(C)CCO
+  atom      type
+     1  N   34  NR+
+     2  C    1  CR
+     3  C    1  CR
+     4  C    1  CR
+     5  C    1  CR
+     6  H    5  HC
+     7  H    5  HC
+     8  H    5  HC
+     9  H    5  HC
+    10  H    5  HC
+    11  H    5  HC
+    12  H    5  HC
+    13  H    5  HC
+    14  H    5  HC
+    15  H    5  HC
+    16  H    5  HC
+    17  C    1  CR
+    18  O    6  OR
+    19  H    5  HC
+    20  H    5  HC
+    21  H   21  HOR
+```
+
+The ion file then runs under `2018-he` and `2018-n2`. The installed program carries RDKit, and so does
+a clone run with uv. In any other Python environment it is optional: `pip install rdkit` adds it, as
+the optional extra `mmff94` of the package does. Without it the command says so, and everything else
+works.
+
+The bond orders and formal charges come from the SMILES and never from the geometry, because
+perceiving them from a geometry can fail without an error: for colchicine protonated at the oxygen of
+its tropolone ring, RDKit places the charge on a methoxy oxygen instead. The SMILES must therefore be
+of the ion as charged, with the proton where the ion carries it. The SMILES of choline above has a
+charge of +1, whereas a database usually lists the neutral form of a molecule that is observed
+protonated. The command refuses a SMILES with another charge than the ion, with other elements or
+numbers of atoms, or with other bonds, hydrogens included, so that a SMILES of another isomer or
+another protonation site is not taken. It does not compare stereochemistry, on which no MMFF94 type
+depends. A metal ion is written apart from the rest, e.g., `[Na+].C1COCCOCCOCCOCCOCCO1` for the sodium
+adduct of 18-crown-6, and it is never bonded to the atoms near it.
+
+A SMILES draws one resonance form, and MMFF94 types can depend on which. In methylene blue, one
+dimethylamino nitrogen is drawn as an amine (type 40) and the other as an iminium (type 54), although
+the two have the same bonds in the ion. The command then notes which atoms could exchange their types.
+The parameters differ slightly between the two types, and the choice of form changed the cross
+section of methylene blue by at most 0.4 Å² in either gas.
 
 ## Elements
 

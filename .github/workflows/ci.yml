@@ -214,14 +214,16 @@ jobs:
         run: ./tools/build_exe.ps1
 
       # A clean machine, as near as a runner gets: Linux containers with neither gfortran nor
-      # Python, the oldest a glibc-2.28 one; on macOS and Windows, PATH cut to the OS's own.
+      # Python, the oldest a glibc-2.28 one; on macOS and Windows, PATH cut to the OS's own. On
+      # each, `ccs-ion type` assigns choline's MMFF94 types, so RDKit loads there and not only on
+      # the machine that built it.
       - name: Unpacked on a clean Linux
         if: runner.os == 'Linux'
         run: |
           mkdir -p "$RUNNER_TEMP/clean" && tar -xzf dist/mobcal-*.tar.gz -C "$RUNNER_TEMP/clean"
           for img in almalinux:8 ubuntu:20.04; do
             echo "== $img"
-            docker run --rm -v "$RUNNER_TEMP/clean:/opt" -w /tmp "$img" sh -c '/opt/mobcal-*/mobcal self-check && /opt/mobcal-*/ccs-ion import -h && /opt/mobcal-*/ccs-result unpack -h'
+            docker run --rm -v "$RUNNER_TEMP/clean:/opt" -w /tmp "$img" sh -c '/opt/mobcal-*/mobcal self-check && /opt/mobcal-*/ccs-ion import /opt/mobcal-*/examples/Choline.mfj -o /tmp/c.ion.json && /opt/mobcal-*/ccs-ion type /tmp/c.ion.json --smiles "C[N+](C)(C)CCO" && /opt/mobcal-*/ccs-result unpack -h'
           done
           echo "== debian:stable-slim, with choline"
           docker run --rm -v "$RUNNER_TEMP/clean:/opt" -w /tmp debian:stable-slim sh -c '/opt/mobcal-*/mobcal self-check --choline'
@@ -262,7 +264,8 @@ jobs:
           if [ "$short" != "$want" ] || [ "$build" != "$want" ]; then echo "::error::the plist's version is not $want"; exit 1; fi
           cd "$RUNNER_TEMP" && env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/mobcal self-check --choline
           env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/mobcal gui --check
-          env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/ccs-ion import -h
+          env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/ccs-ion import "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/Resources/examples/Choline.mfj -o c.ion.json
+          env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/ccs-ion type c.ion.json --smiles "C[N+](C)(C)CCO"
           env -i HOME="$HOME" PATH=/usr/bin:/bin "$RUNNER_TEMP"/clean/MOBCAL.app/Contents/MacOS/ccs-result unpack -h
 
       # Per-user and silent, as a person without admin rights would install it; then the
@@ -287,6 +290,10 @@ jobs:
             & "$app\$($c[0]).exe" $c[1] -h
             if ($LASTEXITCODE -ne 0) { throw "the installed $($c[0]) $($c[1]) -h exited $LASTEXITCODE" }
           }
+          & "$app\ccs-ion.exe" import "$app\examples\Choline.mfj" -o c.ion.json
+          if ($LASTEXITCODE -ne 0) { throw "the installed ccs-ion import exited $LASTEXITCODE" }
+          & "$app\ccs-ion.exe" type c.ion.json --smiles "C[N+](C)(C)CCO"
+          if ($LASTEXITCODE -ne 0) { throw "the installed ccs-ion type exited $LASTEXITCODE" }
           $lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\MOBCAL\MOBCAL.lnk'
           if (-not (Test-Path $lnk)) { throw "no Start menu shortcut at $lnk" }
           $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath

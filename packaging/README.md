@@ -10,14 +10,15 @@ One layout on every platform, PyInstaller's onedir folder plus two folders the b
 ```
 mobcal/
   mobcal(.exe)        the command, frozen with its own Python; `mobcal gui` opens the window
-  ccs-ion(.exe)       `ccs-ion import` and `ccs-ion export`, the commands of the ion file
+  ccs-ion(.exe)       `ccs-ion import`, `ccs-ion type` and `ccs-ion export`, the ion file's commands
   ccs-result(.exe)    `ccs-result unpack`, the command of the result file
   mobcal-gui(.exe)    the window alone, without a console: the Start-menu shortcut's target
   _internal/          PyInstaller's runtime and the mobcal package, with the element tables
                       in mobcal/parameters/, the MMFF94 tables in mobcal/mmff94/, the seven shipped methods in mobcal/methods/,
                       the window's icon in mobcal/app/icons/, the user's guide (docs/*.md,
                       which Help, MOBCAL Help shows) in docs/,
-                      cclib with numpy, scipy and periodictable for `ccs-ion import`, and
+                      cclib with numpy, scipy and periodictable for `ccs-ion import`,
+                      RDKit's core with its license (rdkit/license.txt) for `ccs-ion type`, and
                       PySide6-Essentials (QtCore, QtGui, QtWidgets and their plugins) for the
                       window; on Linux, libxcb-cursor.so.0, which Qt's xcb plugin needs
   fortran/            mobcal_he(.exe), mobcal_n2(.exe), build.json
@@ -124,7 +125,10 @@ guide's pages fails here; `mobcal.spec` refuses to build without every page of `
 import `examples/choline_sp.out` with its CHELPG charges and `examples/choline_2012_mk.log` with
 its MK charges as ion files and export each as a `.mfj`, each of which must hold what the source
 tree's import holds and give the `.mfj` the source tree gives, byte for byte, so a bundle
-missing any part of cclib fails here and not on a user's first import.
+missing any part of cclib fails here and not on a user's first import. It has the built program
+assign the MMFF94 types of choline from a SMILES too, against the source tree's, so a bundle
+missing part of RDKit fails here as well. RDKit is in the dev dependency group, which `uv sync`
+installs and the build takes it from; for a Python install it is the optional extra `mmff94`.
 
 `build_exe.ps1` runs the same with `PATH` cut to the Windows directories and uv's for the whole
 build, then compiles the installer with Inno Setup 6's `ISCC.exe` into `dist\installer\`

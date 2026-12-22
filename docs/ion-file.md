@@ -200,7 +200,8 @@ with the exp-6 potential ([The MMFF94/exp-6 methods](mobcal-2018.md)) takes the 
 `mmff94_types` ([MMFF94 types and parameters](import.md#mmff94-types-and-parameters)). An MMFF94 type
 is a number from 1 to 99 and not the type number of a Tinker file. The `source` of `mmff94_types`
 names what assigned the types, and the `source` of a parameter column says whether its values were
-given or looked up. MOBCAL does not assign MMFF94 types.
+given or looked up. `ccs-ion type` assigns the types from a SMILES of the ion
+([Types from a SMILES](import.md#types-from-a-smiles)), and nothing else in MOBCAL does.
 
 ## The record of how the file was made
 

@@ -21,7 +21,9 @@
    ``mobcal version`` starts, has the built ``ccs-ion`` import the ORCA example's CHELPG
    charges and the Gaussian example's MK charges as ion files and export each as a ``.mfj``,
    each of which must hold what the source tree's import gives, and the ``.mfj`` its bytes
-   (cclib and everything under it are in the bundle and work), has the built ``mobcal`` run a
+   (cclib and everything under it are in the bundle and work), has it assign the MMFF94 types of
+   the first of them from a SMILES as the source tree does (RDKit is in the bundle and works), has
+   the built ``mobcal`` run a
    short calculation of ``Choline.mfj`` and the built ``ccs-result`` unpack its result file,
    which must write the files and the seed the source tree's unpack does, and opens and closes
    the window
@@ -76,6 +78,8 @@ SELF_CHECK_LOG = ROOT / "build" / "self-check.log"
 QM = ROOT / "tests" / "data" / "qm"
 EXAMPLES = {QM / "orca" / "choline_sp" / "choline_sp.out": "chelpg",
             QM / "gaussian" / "choline_2012_mk" / "choline_2012_mk.log": "mk"}
+
+CHOLINE = "C[N+](C)(C)CCO"  # the SMILES the type check takes
 
 # MinGW's runtime, which a dynamically linked MSYS2 binary imports and a clean Windows lacks.
 _MINGW_DLL = re.compile(rb"(?i)(libgfortran|libgcc_s|libquadmath|libwinpthread)[\w.-]*\.dll")
@@ -231,6 +235,25 @@ def import_check() -> None:
               "source tree's ion file and .mfj")
 
 
+def type_check() -> None:
+    """``ccs-ion type`` on the ion file ``import_check`` left."""
+    from mobcal.io import ion, smiles
+    source = ROOT / "build" / "import-check" / "choline_sp_chelpg.ion.json"
+    t0 = time.perf_counter()
+    proc = subprocess.run([str(BUNDLE / ION_EXE), "type", str(source), "--smiles", CHOLINE],
+                          env=clean_env(), capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise SystemExit(f"the built program's type failed (exit {proc.returncode}):\n"
+                         f"{proc.stdout}{proc.stderr}")
+    want = smiles.assign(ion.Ion.read(source), CHOLINE)
+    got = ion.Ion.read(source.with_name("choline_sp_chelpg_mmff94.ion.json"))
+    if (got.columns, got.per_atom) != (want.ion.columns, want.ion.per_atom):
+        raise SystemExit("the built program's MMFF94 types differ from the source tree's:\n"
+                         + proc.stdout)
+    print(f"type: choline by {want.program} in {time.perf_counter() - t0:.2f} s, the source "
+          "tree's types")
+
+
 def unpack_check() -> None:
     from mobcal.io import result
     work = ROOT / "build" / "unpack-check"
@@ -315,6 +338,7 @@ def main() -> int:
     print(f"bundle: {top}, {size(top):.1f} MB")
     self_check()
     import_check()
+    type_check()
     unpack_check()
     window_check()
     if args.archive:

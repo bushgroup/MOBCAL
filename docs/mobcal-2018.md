@@ -39,18 +39,28 @@ approximation and the exact hard-sphere method.
 ## What the ion must carry
 
 An exp-6 calculation needs the mass of every atom and its MMFF94 parameters α, N, A, and G. There
-are three ways to provide them ([MMFF94 types and
+are four ways to provide them ([MMFF94 types and
 parameters](import.md#mmff94-types-and-parameters)):
 
 - a nine-column `.mfj`, in the layout of the 2018 programs or in that of MobCal-MPI. The first runs
   as it is, and the second runs once it is imported into an ion file;
 - a Tinker `.xyz` file with its MMFF94 atom types, imported into an ion file;
-- an ion file to which the MMFF94 type of each atom has been added as `mmff94_types`.
+- a SMILES of the ion, from which `ccs-ion type` assigns the MMFF94 type of each atom of its ion file
+  ([Types from a SMILES](import.md#types-from-a-smiles));
+- an ion file to which the MMFF94 type of each atom has been added by hand as `mmff94_types`.
 
-MOBCAL does not assign atom types. An ion without the parameters is refused, in the window by its
+MOBCAL never assigns types from the coordinates alone. An ion without the parameters is refused, in the window by its
 row in the list of inputs and by `mobcal run` when the run starts, with a message that names what is
-missing and these three ways to provide it. For example, choline runs from the Tinker file and the
-`.key` file that `sdf2tinkerxyz` writes:
+missing and the ways to provide it. For example, choline runs from an ORCA output and its SMILES:
+
+```
+ccs-ion import choline_sp.out --charges chelpg --mmff94
+ccs-ion type choline_sp_chelpg.ion.json --smiles "C[N+](C)(C)CCO"
+mobcal run choline_sp_chelpg_mmff94.ion.json --method 2018-he --seeds 1000
+mobcal run choline_sp_chelpg_mmff94.ion.json --method 2018-n2 --seeds 1000
+```
+
+It also runs from the Tinker file and the `.key` file that `sdf2tinkerxyz` writes:
 
 ```
 ccs-ion import choline.xyz --charges key --net-charge 1 --mmff94
@@ -102,8 +112,10 @@ comparison does not test them there. A value for a protein ion, for a highly cha
 another temperature is an extrapolation of the method, and a report of one should say so.
 
 MMFF94 atom types follow from the bonds drawn in the structure, and a program that guesses the bonds
-from coordinates can assign wrong types without an error. Check the type of each atom before
-trusting a cross section.
+from coordinates can assign wrong types without an error. `ccs-ion type` takes the bond orders and
+the formal charges from the SMILES you give and prints the type of each atom. For the ions of the
+comparison that were typed from a SMILES, it assigns the same types. Check the types from any source
+before trusting a cross section.
 
 ## What to report and cite
 

@@ -29,6 +29,11 @@ dependencies = [
     "PySide6-Essentials~=6.11.2",
 ]
 
+# RDKit assigns MMFF94 atom types from a SMILES (`ccs-ion type`), and only mobcal.io.smiles
+# imports it, lazily. Optional for a Python install; the installers carry it, from the dev group.
+[project.optional-dependencies]
+mmff94 = ["rdkit~=2026.9"]
+
 [project.scripts]
 mobcal = "mobcal.cli:main"
 ccs-ion = "mobcal.cli:ccs_ion"
@@ -53,6 +58,7 @@ dev = [
     "pyinstaller~=6.22",
     "pytest~=9.1",
     "pytest-qt~=4.5",
+    "rdkit~=2026.9",
     "ruff~=0.16",
 ]
 
