@@ -176,9 +176,10 @@ The repository holds:
 
 ## Citation
 
-Any research that uses this code or the included Lennard-Jones parameters should reference [1].
-Calculations under the method `2000-he`, which uses the element table of the 2000 release,
-should also reference [2] and [4].
+Any research that uses this code or the included Lennard-Jones parameters should reference [1],
+and research that uses version 2 of the code should also reference [5]. Calculations under the
+method `2000-he`, which uses the element table of the 2000 release, should also reference [2] and
+[4].
 
 1. Campuzano, I.; Bush, M. F.; Robinson, C. V.; Beaumont, C.; Richardson, K.; Kim, H.; Kim, H. I.
    Structural Characterization of Drug-like Compounds by Ion Mobility Mass Spectrometry:
@@ -192,6 +193,9 @@ should also reference [2] and [4].
    Mobility for Choline and Other Ammonium Cations in N2. *Anal. Chem.* 2008, 80, 1928-1936.
 4. Shvartsburg, A. A.; Jarrold, M. F. An Exact Hard-Spheres Scattering Model for the Mobilities
    of Polyatomic Ions. *Chem. Phys. Lett.* 1996, 261, 86-91.
+5. Bush, M. F.; Campuzano, I. D. G.; Narisawa, L.; Lee, Y.-J. Accessible, Scalable, Maintainable,
+   and Reproducible Reference Methods for Calculating Collision Cross Sections: MOBCAL 2.
+   *ChemRxiv* 2026. https://doi.org/10.26434/chemrxiv.15014527/v1
 
 Calculations made with the MMFF94/exp-6 programs of 2017 and 2018 should reference the two papers
 that their repository, [bushgroup/MOBCAL-2018](https://github.com/bushgroup/MOBCAL-2018), lists.
