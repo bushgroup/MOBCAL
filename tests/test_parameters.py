@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from mobcal import ROOT, cli, fortran, methods, parameters, run
+from mobcal import ROOT, cli, fortran, methods, mmff94, parameters, run
 from mobcal.parameters import ParameterError, exp6
 
 # --- the files' literals and the rendered tokens --------------------------------------------
@@ -108,6 +108,7 @@ def test_the_installer_bundles_every_shipped_file():
     assert {s.strip().strip('"') for s in want.split(",")} == {
         *parameters.SHA256, *exp6.SHA256,
         *(f"{k}{methods.SUFFIX}" for k in methods.SHA256),
+        *mmff94.SHA256,
         *(s.name for s in run.SCHEMAS)}
 
 

@@ -71,6 +71,7 @@ def _analysis(script):
         pathex=[os.path.join(ROOT, "src")],
         binaries=_binaries,
         # The element tables, beside mobcal/parameters/__init__ where mobcal.parameters looks,
+        # the MMFF94 tables beside mobcal/mmff94/__init__,
         # the shipped methods beside mobcal/methods/__init__, the window's icon where mobcal.app.ICONS looks, and the
         # guide's pages in docs/ at the top of the bundle, where mobcal.docs looks, with their
         # pictures in docs/images, where the help viewer reads them beside the page. The three
@@ -79,6 +80,8 @@ def _analysis(script):
         # editors to check files against offline; the program itself never loads them.
         datas=[(os.path.join(ROOT, "src", "mobcal", "parameters", "*.toml"),
                 os.path.join("mobcal", "parameters")),
+               (os.path.join(ROOT, "src", "mobcal", "mmff94", "*.prm"),
+                os.path.join("mobcal", "mmff94")),
                (os.path.join(ROOT, "src", "mobcal", "methods", "*.method.json"),
                 os.path.join("mobcal", "methods")),
                (os.path.join(ROOT, "src", "mobcal", "methods", "*.schema.json"),
@@ -170,10 +173,10 @@ if _missing:
                        "could not open the window.")
 
 _tables = {os.path.basename(dest) for dest, *_ in a.datas
-           if dest.endswith((".toml", ".method.json", ".schema.json"))
+           if dest.endswith((".toml", ".prm", ".method.json", ".schema.json"))
            and dest.startswith("mobcal")}
 _want = {"mobcal_He.toml", "mobcal_He_2000.toml", "mobcal_N2.toml",
-         "mobcal_He_exp6.toml", "mobcal_N2_exp6.toml",
+         "mobcal_He_exp6.toml", "mobcal_N2_exp6.toml", "vdw.prm", "mass.prm",
          "2012-he.method.json", "2012-n2.method.json", "2012-philox-he.method.json",
          "2012-philox-n2.method.json", "2000-he.method.json",
          "result.schema.json", "ion.schema.json", "method.schema.json"}

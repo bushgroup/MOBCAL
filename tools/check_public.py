@@ -10,7 +10,8 @@ docs/install.md and docs/tutorial-macos.md names the right release (packaging/RE
 § Releasing lists every place), the files under fortran/ are the pinned files
 (the 2012 release plus the counted changes fortran/README.md lists), every element table
 under src/mobcal/parameters/ (each gas's default set and the named alternates) is its pinned
-file and loads and renders, as is each gas's exp-6 table beside them, the settings file under
+file and loads and renders, as is each gas's exp-6 table beside them, the MMFF94 tables
+under src/mobcal/mmff94/ are the pinned files and the 2018 release's, the settings file under
 src/mobcal/settings/ is the pinned file and holds the 2012 values, the bounds and defaults
 fortran/mobcal_settings.inc declares are the ones mobcal.settings mirrors, the lower layers stay
 free of Qt, nothing shipped cites the development record by a path only a lab checkout resolves,
@@ -167,6 +168,17 @@ def main() -> int:
                        f"{sum(len(f) for _, f in exp6.GROUPS)} tokens, no '/', ',' or '*' in "
                        "the rendered table",
                        not set("/,*") & set(text) and text.startswith(exp6.MAGIC + " "))
+
+    section("the MMFF94 tables are the pinned files")
+    from mobcal import mmff94
+    problems = mmff94.verify()
+    for p in problems:
+        print("     " + p)
+    check_true(f"{' and '.join(mmff94.SHA256)} are their pins, and with CRLF line ends the files "
+               f"of {mmff94.RELEASE}", not problems)
+    check_true(f"they hold {len(mmff94.types())} MMFF94 types, each with a mass, and "
+               f"{len(mmff94.records())} Tinker types",
+               (len(mmff94.types()), len(mmff94.records())) == (95, 212))
 
     section("the run settings")
     from mobcal import settings
