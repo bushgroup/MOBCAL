@@ -20,7 +20,8 @@ The results folder is a study's: every batch adds its run directories to it, and
 covers them all (``mobcal.run.Summary.write``). ``prior`` says, before a batch starts, which of
 its runs the folder already holds: done (an ok record of the same input, by its SHA-256), not
 done (a failed or stopped record), or a clash (a record of another input under the same name,
-which this batch would overwrite).
+which this batch would overwrite). ``shared`` says which inputs of the batch itself would take
+one run directory, which ``prior`` cannot see while the folder does not hold it yet.
 
     from mobcal.batch import Batch
     b = Batch((Path("choline.mfj"),), Path("results"), method="2012-n2")
@@ -33,6 +34,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -367,6 +369,37 @@ def _sha256(path: Path) -> str | None:
         return hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError:
         return None
+
+
+@dataclass(frozen=True)
+class Shared:
+    """Inputs of one batch whose runs would take the same run directory."""
+    run_dir: Path  # the first they would share; each further seed is another
+    inputs: tuple[Path, ...]
+
+    def __str__(self) -> str:
+        *most, last = map(str, self.inputs)
+        return f"{', '.join(most)} and {last} would share the run directory {self.run_dir.name}"
+
+
+def shared(jobs: Sequence[Job], sources: Sequence[Path] | None = None) -> list[Shared]:
+    """The different inputs among ``jobs`` that would take one run directory, each set of them
+    once whatever the number of seeds. Their contents are not compared: the runs would write
+    over each other even from two copies of one file. Names that differ only in case are one
+    directory on Windows and macOS. ``sources`` names each job's input when it is not
+    ``job.input`` (the window's, whose imports of two files can be one ion file)."""
+    fold = sys.platform in ("win32", "darwin")
+    dirs: dict[str, tuple[Path, list[Path]]] = {}
+    for j, source in zip(jobs, sources or [j.input for j in jobs], strict=True):
+        key = str(j.run_dir)
+        _, inputs = dirs.setdefault(key.casefold() if fold else key, (j.run_dir, []))
+        if source not in inputs:
+            inputs.append(source)
+    found: dict[tuple[Path, ...], Shared] = {}
+    for d, inputs in dirs.values():
+        if len(inputs) > 1:
+            found.setdefault(tuple(inputs), Shared(d, tuple(inputs)))
+    return list(found.values())
 
 
 def prior(jobs: Sequence[Job]) -> list[Prior]:

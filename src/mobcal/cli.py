@@ -31,8 +31,9 @@ seed, prints how they will use the cores and about how long they will take
 (``mobcal.estimate``), runs them ``--workers`` at a time through ``mobcal.run``, prints each
 as it lands, and writes
 ``summary.csv`` and ``summary.json`` covering every run in the output folder, which can hold a
-whole study. It refuses a run whose directory holds a different input of the same name, and
-with ``--skip-done`` leaves out the runs the folder already holds complete. Ctrl+C or SIGTERM
+whole study. It refuses a batch in which two inputs would take the same run directory and a run
+whose directory holds a different input of the same name, and with ``--skip-done`` leaves out
+the runs the folder already holds complete. Ctrl+C or SIGTERM
 (``kill``, a batch scheduler's time limit or cancel) stops the batch as the window's Stop does:
 the running binaries are killed, every run not finished is recorded stopped, the summary
 files are written, and the exit status is 128 plus the signal's number; a second Ctrl+C ends
@@ -100,7 +101,7 @@ import sys
 from pathlib import Path
 
 from mobcal import ROOT, __version__, estimate, fortran, methods, options, parameters, settings
-from mobcal.batch import AUTO, CLASH, DEFAULT_SEED, DONE, Batch, BatchError, prior
+from mobcal.batch import AUTO, CLASH, DEFAULT_SEED, DONE, Batch, BatchError, prior, shared
 from mobcal.io.infile import DEALINGS, DEFAULT_DEALING, GENERATORS
 from mobcal.run import (
     DEFAULT_RESULT_ION,
@@ -692,6 +693,13 @@ def _run(args: argparse.Namespace) -> int:
         return 2
     jobs = batch.jobs()
 
+    same = shared(jobs)
+    if same:
+        for s in same:
+            print(f"error: {s}", file=sys.stderr)
+        print("error: rename the inputs or run them into different --out folders",
+              file=sys.stderr)
+        return 2
     found = prior(jobs)
     clashes = [f for f in found if f.kind == CLASH]
     if clashes:

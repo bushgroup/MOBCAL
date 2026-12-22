@@ -855,6 +855,47 @@ def test_prior_runs_in_the_folder(tmp_path):
     assert cli.main(["run", str(a2), "--seeds", "1", "--out", str(out)]) == 2
 
 
+def two_of_a_name(tmp_path: Path, second: str = "sets 2") -> tuple[Path, Path]:
+    for d in ("one", "two"):
+        (tmp_path / d).mkdir()
+    return (write_input(tmp_path / "one" / "c01.mfj", "ok"),
+            write_input(tmp_path / "two" / "c01.mfj", second))
+
+
+@pytest.mark.parametrize("second", ["sets 2", "ok"])  # another ion, and a copy of the first
+@pytest.mark.parametrize("extra", [[], ["--skip-done"]])
+def test_two_inputs_of_one_batch_never_share_a_run_directory(tmp_path, monkeypatch, capsys,
+                                                             second, extra):
+    monkeypatch.setattr(fortran, "find_binary", lambda gas: FAKE)
+    monkeypatch.setattr(cli, "run_many", lambda *a, **k: pytest.fail("a run started"))
+    a, b = two_of_a_name(tmp_path, second)
+    out = tmp_path / "runs"
+    assert cli.main(["run", str(tmp_path / "*" / "c01.mfj"), "--seeds", "1,2",
+                     "--out", str(out), *extra]) == 2
+    err = capsys.readouterr().err
+    assert err.count(str(a)) == err.count(str(b)) == 1  # once, not once per seed
+    assert "would share the run directory c01-he-1" in err and "rename the inputs" in err
+    assert not out.exists()
+
+
+def test_the_inputs_that_would_share_a_run_directory(tmp_path, monkeypatch):
+    def jobs(*inputs, seeds=(1, 2)):
+        return Batch(tuple(Path(i) for i in inputs), tmp_path, seeds=seeds).jobs()
+
+    assert batch.shared(jobs("a/x.mfj", "a/y.mfj", "b/z.mfj")) == []
+    assert batch.shared(jobs("a/x.mfj")) == []
+    # An ion file and a .mfj of one stem, and three of a name.
+    assert [s.inputs for s in batch.shared(jobs("a/x.mfj", "a/x.ion.json", "a/y.mfj"))] == \
+        [(Path("a/x.mfj"), Path("a/x.ion.json"))]
+    three, = batch.shared(jobs("a/x.mfj", "b/x.mfj", "c/x.mfj"))
+    assert str(three).startswith(f"{Path('a/x.mfj')}, {Path('b/x.mfj')} and {Path('c/x.mfj')} ")
+    # The names differ only in case: one directory where the file system folds it.
+    cased = jobs("a/x.mfj", "b/X.mfj")
+    for platform, n in (("win32", 1), ("darwin", 1), ("linux", 0)):
+        monkeypatch.setattr(batch.sys, "platform", platform)
+        assert len(batch.shared(cased)) == n
+
+
 # --- stop -----------------------------------------------------------------------------------
 
 def test_stop_ends_a_batch_and_marks_its_runs_stopped(tmp_path):

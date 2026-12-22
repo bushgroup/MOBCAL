@@ -23,13 +23,17 @@ A run of `Choline.mfj` under `--method 2000-he` at the seed 5013486 therefore la
 calculation lands in the same directory whichever way it was asked for, and two runs of one input
 and seed that differ in the generator, the table, or a setting never share a directory.
 
-Two inputs of the same name would share a directory. To keep one from replacing the other,
-`mobcal run` compares the SHA-256 of each input with the one in the record of the directory its
-run would take, and when they differ it stops before any run starts, with exit status 2 and a
-message to rename the input or choose another folder. The window refuses to add such a batch. A
-run whose directory already holds a run of the same input is run again and replaces it. With
-`--skip-done`, the runs that the folder already holds complete are left out instead, and the
-window asks which of the two to do ([The results folder](window.md#the-results-folder)).
+Two inputs of the same name would share a directory, even when they come from different folders,
+as `a/c01.ion.json` and `b/c01.ion.json` do. To keep one from replacing the other, `mobcal run`
+makes two checks before any run starts. It refuses a batch in which two inputs would take the same
+directory, whatever the two files hold, and names both. It then compares the SHA-256 of each input
+with the one in the record of the directory its run would take, and refuses the batch when they
+differ. In both cases it exits with status 2 and a message to rename the input or choose another
+folder. On Windows and macOS, names that differ only in case are the same name. The window
+refuses to add such a batch. A run whose directory already holds a run of the same input is run
+again and replaces it. With `--skip-done`, the runs that the folder already holds complete are
+left out instead, and the window asks which of the two to do ([The results
+folder](window.md#the-results-folder)).
 
 ## The files of a run directory
 

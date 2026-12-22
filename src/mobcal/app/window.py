@@ -813,6 +813,15 @@ class MainWindow(QMainWindow):
             return
         try:
             b = self.form_batch()
+            # One job per input is enough, and before the imports are written: two of one
+            # name would be written as one ion file.
+            same = batches.shared(b.jobs()[::len(b.seeds)], [i.path for i in self.inputs.items])
+            if same:
+                QMessageBox.warning(self, "Add batch", "Inputs of this batch have the same "
+                                    "name:\n\n" + "\n".join(map(str, same))
+                                    + "\n\nRename the inputs or run them into different results "
+                                    "folders.")
+                return
             self.out_dir.mkdir(parents=True, exist_ok=True)
             for item in self.inputs.items:
                 item.write(self.out_dir, (self.gas,))

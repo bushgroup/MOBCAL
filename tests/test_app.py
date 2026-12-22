@@ -1024,6 +1024,37 @@ def test_another_input_of_the_same_name_is_refused(window, qtbot, tmp_path):
     assert w.worker is None and "another input of the same name" in w._warnings[-1]
 
 
+def test_two_inputs_of_the_same_name_are_refused(window, qtbot, tmp_path):
+    w = window
+    for d in ("one", "two"):
+        (tmp_path / d).mkdir()
+    a, b = (write_input(tmp_path / "one" / "a.mfj", "ok"),
+            write_input(tmp_path / "two" / "a.mfj", "sets 2"))
+    add(qtbot, w, a, b)
+    w.seeds_spin.setValue(2)
+    w.add_batch_clicked()
+    assert not w.queued() and str(a) in w._warnings[-1] and str(b) in w._warnings[-1]
+    # A queue saved before the check holds such a batch: it does not run.
+    w.start(batches.Batch((a, b), w.out_dir))
+    wait_idle(qtbot, w)
+    assert "would share the run directory" in w.status_label.text()
+    assert not w.out_dir.exists()
+
+
+def test_two_imports_of_the_same_name_are_refused_before_either_is_written(window, qtbot,
+                                                                           tmp_path):
+    w = window
+    paths = []
+    for d in ("one", "two"):
+        (tmp_path / d).mkdir()
+        paths.append(tmp_path / d / "sp.out")
+        paths[-1].write_bytes((ORCA / "choline_sp" / "choline_sp.out").read_bytes())
+    add(qtbot, w, *paths)
+    w.add_batch_clicked()
+    assert not w.queued() and all(str(p) in w._warnings[-1] for p in paths)
+    assert not (w.out_dir / inputs.IMPORTED).exists()
+
+
 # --- imports ------------------------------------------------------------------------------
 
 def test_an_orca_output_with_chelpg_is_preselected_and_imported_at_run(window, qtbot):

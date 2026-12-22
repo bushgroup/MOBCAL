@@ -17,7 +17,7 @@ import traceback
 from PySide6.QtCore import QThread, Signal
 
 from mobcal import estimate
-from mobcal.batch import CLASH, Batch, prior
+from mobcal.batch import CLASH, Batch, prior, shared
 from mobcal.run import Job, Launcher, Result, Stop, Summary, run_many
 
 
@@ -58,6 +58,10 @@ class BatchWorker(QThread):
     def run(self) -> None:  # QThread's entry point, on the worker thread
         try:
             jobs = self.batch.to_run()
+            same = shared(jobs)  # a queue saved by a version that did not refuse it
+            if same:
+                self.failed.emit("; ".join(map(str, same)))
+                return
             clashes = [p for p in prior(jobs) if p.kind == CLASH]
             if clashes:
                 self.failed.emit("; ".join(f"{p.job.run_dir.name} {p.detail}" for p in clashes))

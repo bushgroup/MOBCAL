@@ -138,9 +138,9 @@ Choose one results folder for a study. Every batch adds its run directories to i
 seed, and anything that differs from the default method, so runs of different methods never share
 a directory and both gases of a study can share a folder. The window remembers the folder for the
 next launch. When some runs of a new batch are already in the folder, complete, **Add batch** asks
-whether to skip them or run them again. It refuses a batch with an input whose name the run
-directory of another input already carries, since that run would be overwritten; rename the input
-or choose another folder.
+whether to skip them or run them again. It refuses a batch in which two inputs have the same name,
+and a batch with an input whose name the run directory of another input already carries, since one
+run would overwrite the other; rename the input or choose another folder.
 
 Each run directory holds the result file of its run, `NAME.result.json`, which carries both inputs
 and every value the program reported ([The result file](result-file.md)). **Keep the ion in each
