@@ -65,6 +65,9 @@ ROUTES = ("an exp-6 calculation needs the mass and the MMFF94 parameters alpha, 
           "every atom: import a nine-column .mfj, which carries them, or a Tinker .xyz with its "
           "MMFF94 atom types, or add the MMFF94 type of each atom to the ion file as "
           f"{TYPES}")
+NINE_UNDER_LJ = ("its atom lines carry the nine columns of the 2018 MMFF94 programs, which a 12-6 "
+                 "calculation does not read; run it under 2018-he or 2018-n2, or `ccs-ion "
+                 "import` it into an ion file, which runs under every method")
 
 
 @dataclass(frozen=True)
@@ -195,6 +198,17 @@ def read_mfj(source: str) -> Mfj:
                 raise MfjError(f"atom {a}: {_FIELD[name]} is {v:g}, and an exp-6 calculation "
                                "needs a positive value on every atom")
     return m
+
+
+def lj_problem(source: str, m: Mfj | None = None) -> str:
+    """Why a ``.mfj``'s text cannot run under an element table, or empty: nine numbers on its
+    atom lines, which the 12-6 program refuses (``ljline`` in ``mobcal_ljread.inc``) and before
+    2026-12-22 read five of. ``m`` is the text parsed, when the caller holds it."""
+    try:
+        given = mmff94_columns(source, m or Mfj.parse(source))
+    except MfjError as e:
+        return str(e)
+    return NINE_UNDER_LJ if given is not None else ""
 
 
 def problem(source: Ion | Structure | str) -> str:

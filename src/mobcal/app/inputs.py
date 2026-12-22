@@ -16,6 +16,8 @@ run directory.
 Under an exp-6 table a row says what the ion lacks of the mass and MMFF94 parameters of every
 atom, and how to give them (``mobcal.io.exp6.problem``, asked on the thread pool as the file is
 read), and an import's elements need MMFF94 types instead of rows in the element tables.
+Under an element table the row of a ``.mfj`` whose atom lines carry the nine columns of the 2018
+MMFF94 programs says that a 12-6 calculation does not read them (``mobcal.io.exp6.lj_problem``).
 An ion file already there that holds the same ion is kept, not rewritten, so that its SHA-256,
 which the earlier runs' records name, still matches and those runs read as done.
 """
@@ -132,6 +134,7 @@ class Input:
     charge_sums: tuple[float, ...] = ()  # each set's column sum; empty without a column
 
     exp6_problem: str = ""  # why it cannot run under an exp-6 table, or empty
+    lj_problem: str = ""  # why it cannot run under an element table, or empty
 
     @property
     def needs_net_charge(self) -> bool:
@@ -146,6 +149,8 @@ class Input:
             return f"{self.path.name}: {self.error}"
         if exp6 and self.exp6_problem:
             return f"{self.path.name}: {self.exp6_problem}"
+        if not exp6 and self.lj_problem:
+            return f"{self.path.name}: {self.lj_problem}"
         if self.kind == "import" and self.charges is None:
             return f"{self.path.name}: choose its charges"
         if self.kind == "import" and self.needs_net_charge and self.net_charge is None:
@@ -197,8 +202,9 @@ def _read_mfj(path: Path) -> tuple[Mfj, str]:
 
 
 class _Signals(QObject):
-    # path; Ion, Mfj or Structure (None on error); error; what stops it under an exp-6 table
-    read = Signal(str, object, str, str)
+    # path; Ion, Mfj or Structure (None on error); error; what stops it under an exp-6 table;
+    # what stops it under an element table
+    read = Signal(str, object, str, str, str)
 
 
 class _Read(QRunnable):
@@ -214,11 +220,12 @@ class _Read(QRunnable):
                 got, asked = _read_mfj(self.path)
             else:
                 got = asked = structure.read(self.path)
-            self.signals.read.emit(str(self.path), got, "", exp6.problem(asked))
+            self.signals.read.emit(str(self.path), got, "", exp6.problem(asked),
+                                   exp6.lj_problem(asked, got) if self.kind == "mfj" else "")
         except (OSError, MfjError, ion.IonError, structure.StructureError) as e:
-            self.signals.read.emit(str(self.path), None, str(e), "")
+            self.signals.read.emit(str(self.path), None, str(e), "", "")
         except Exception as e:  # cclib on a file it does not expect: shown, not lost
-            self.signals.read.emit(str(self.path), None, f"{type(e).__name__}: {e}", "")
+            self.signals.read.emit(str(self.path), None, f"{type(e).__name__}: {e}", "", "")
 
 
 class InputsPanel(QWidget):
@@ -303,11 +310,12 @@ class InputsPanel(QWidget):
         self._redraw()
         self.changed.emit()
 
-    def _on_read(self, path: str, got: object, error: str, exp6_problem: str) -> None:
+    def _on_read(self, path: str, got: object, error: str, exp6_problem: str,
+                 lj_problem: str) -> None:
         item = next((i for i in self.items if str(i.path) == path), None)
         if item is None:  # removed while it was read
             return
-        item.exp6_problem = exp6_problem
+        item.exp6_problem, item.lj_problem = exp6_problem, lj_problem
         if got is None:
             item.state, item.error = "error", error
         elif isinstance(got, ion.Ion):

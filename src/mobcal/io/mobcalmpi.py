@@ -28,7 +28,7 @@ the first five are integers, and line 8 nine fields. A 2012 file's line 7 is an 
 whose coordinates are reals, and its line 8 carries four or five fields. A file with nine
 fields on line 8 that ``detect`` passes over, its line 7 not a run line, is refused by
 ``mobcal.io.mfj`` unless line 7 carries nine fields too, as in the 2018 MMFF94 layout, which
-has no run line and which the 2012 program reads.
+has no run line and which an exp-6 run and the import read.
 """
 
 from __future__ import annotations

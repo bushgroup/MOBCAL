@@ -27,14 +27,15 @@ refuses too), a unit or charge mode the program would stop on, a missing or shor
 and a file that ends before its last set. Nothing about charge or geometry is checked; the
 program's own checks (``masses do not add up``) stand.
 
-It refuses one file the program reads to the end: MobCal-MPI's nine-column layout
+It refuses one file the 2012 program read to the end: MobCal-MPI's nine-column layout
 (``mobcal.io.mobcalmpi``), recognized by nine fields on line 8 where line 7 carries other than
 nine. Intact, line 7 is MobCal-MPI's run line; damaged, it is whatever the damage left. Either
 way the program would take line 7 for the first atom and each mass for an element key. A file
 of the 2018 MMFF94 programs has nine fields on every atom line from line 7 and no run line;
-the program reads its first five fields as a 2012 atom line, the mass rounding to the element
-key, and so does this reader; ``mmff94_columns`` gives the other fields to the import, which
-keeps them in the ion file.
+this reader takes its first five fields as a 2012 atom line, the mass rounding to the element
+key, and ``mmff94_columns`` gives the other fields to the import, which keeps them in the ion
+file, and to an exp-6 run. Under an element table the program refuses such a line and
+``mobcal.run.stage`` the file (``mobcal.io.exp6.lj_problem``).
 
 Two points where the nitrogen source differs from the helium source, both in ``fcoord`` and
 neither in ``ncoord``: ``mobcal_N2.f`` reads five fields per atom of the first set whatever the
@@ -122,7 +123,7 @@ def _nine_column(lines: list[str]) -> str | None:
         return None
     seven = _tokens(lines[6])
     if len(seven) == len(NINE_FIELDS):
-        return None  # the 2018 MMFF94 layout, which the program reads
+        return None  # the 2018 MMFF94 layout, which an exp-6 run and the import read
     if _is_run_line(seven):
         return ("lines 7 and 8 are a run line and an atom line of nine fields: the nine-column "
                 "layout of MobCal-MPI, which the 2012 program would misread; `ccs-ion import` "

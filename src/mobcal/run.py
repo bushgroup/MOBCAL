@@ -395,7 +395,9 @@ def stage(path: Path, table: tables.Table) -> Staged:
     """The ``.mfj`` a run on ``table`` stages from ``path``: a ``.mfj`` byte for byte, an ion
     file written for that table (``mobcal.io.exp6.staged``: by ``Ion.mfj`` for an element
     table, in nine columns for an exp-6 one, which needs the mass and MMFF94 parameters of
-    every atom in either kind of input and refuses one without them). The file is read once, so
+    every atom in either kind of input and refuses one without them; under an element table a
+    ``.mfj`` whose atom lines carry those nine columns is refused, as the program refuses it).
+    The file is read once, so
     the hashes are of the bytes the run used. Raises OSError, MfjError (a ``.mfj`` the program
     would stop on, or MobCal-MPI's nine-column layout, which the 2012 program misreads as an
     atom per field line) or IonError (an ion file the reader refuses, or one the table
@@ -423,7 +425,11 @@ def stage(path: Path, table: tables.Table) -> Staged:
             return Staged(exp6.read_mfj(text), data, sha, sha)
         except MfjError as e:
             raise MfjError(f"{path.name}: {e}") from None
-    return Staged(Mfj.parse(text), data, sha, sha)
+    m = Mfj.parse(text)
+    nine = exp6.lj_problem(text, m)
+    if nine:
+        raise MfjError(f"{path.name}: {nine}")
+    return Staged(m, data, sha, sha)
 
 
 def size(path: Path) -> tuple[int, int]:

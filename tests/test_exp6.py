@@ -558,3 +558,52 @@ def test_an_atom_line_without_nine_numbers_is_refused(pool, gfortran, tmp_path_f
         [s.rstrip() for s in console.splitlines() if s.strip()][-2:] == last, console[-500:]
     done = sum(1 for s in out.lines if "average TM cross section" in s)
     assert done == (1 if case.endswith("second set") else 0)
+
+
+# --- an element table: an atom line of nine numbers is refused ------------------------------
+
+LJ_NINE = (" atom line{:7d} carries nine numbers (x, y, z, mass, charge, alpha,",
+           " N, A, G), which an exp-6 table reads and this 12-6 table does not")
+MOBCALMPI = gate.CHOLINE_2018.with_name("choline_mobcalmpi.mfj")
+
+
+def _nine_lines() -> dict[str, tuple[str, int | None, int]]:
+    """Inputs under an element table: the atom line each is refused at, or None for one that
+    runs, and the coordinate sets finished before a refusal."""
+    one = gate.CHOLINE_2018.read_text(encoding="ascii").splitlines()
+    two = (gate.MOBCAL_2018 / TWO_SETS[0]).read_text(encoding="ascii").splitlines()
+    n = int(one[2])
+    five = [*one[:6], *map(_five, one[6:])]
+    third = [*five[:8], one[8], *five[9:]]
+    later = [*two[:6], *map(_five, two[6:6 + n]), *two[6 + n:]]
+    slash = [*five[:8], five[8] + " / 1.0 2.0 3.0 4.0", *five[9:]]
+    return {"the 2018 input": ("\n".join(one) + "\n", 1, 0),
+            "nine numbers on the third line": ("\n".join(third) + "\n", 3, 0),
+            "nine numbers in the second set": ("\n".join(later) + "\n", 1, 1),
+            "the MobCal-MPI input": (MOBCALMPI.read_text(encoding="ascii"), 2, 0),
+            "five numbers on every line": ("\n".join(five) + "\n", None, 0),
+            "five numbers, a slash, and four more": ("\n".join(slash) + "\n", None, 0)}
+
+
+@pytest.mark.parametrize("gas", fortran.GASES)
+@pytest.mark.parametrize("case", _nine_lines())
+def test_an_atom_line_of_nine_numbers_is_refused_under_an_element_table(
+        pool, gfortran, tmp_path_factory, tmp_path, gas, case):
+    """An input written for the exp-6 potential, or any atom line that reads as nine numbers,
+    stops a 12-6 run with status 1 and the line's number, in the first coordinate set before
+    any trajectory and in a later one when NCOORD reaches it; the 2012 read would otherwise
+    take five of the nine and say nothing. A line of five numbers reads as it did, also when a
+    slash ends the list-directed read before the ninth."""
+    text, atom, done = _nine_lines()[case]
+    _stage(tmp_path, gas, text, table=parameters.shipped(gas), **QUICK)
+    rc, out, console = _run(_binary(pool, gas, gfortran, tmp_path_factory), tmp_path)
+    if atom is None:
+        assert rc == 0 and out.ok, console[-2000:]
+        return
+    assert sum(1 for s in out.lines if "average TM cross section" in s) == done
+    last = [LJ_NINE[0].format(atom), LJ_NINE[1]]
+    shown = [s.rstrip() for s in console.splitlines() if s.strip()]
+    assert rc == 1 and not out.ok, console[-2000:]
+    assert [s for s in out.lines if s.strip()][-2:] == last
+    assert last in (shown[-3:-1], shown[-2:]), console[-500:]
+

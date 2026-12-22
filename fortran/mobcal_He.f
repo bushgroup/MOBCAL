@@ -630,6 +630,7 @@ c
       tcharge=tcharge+pcharge(iatom)
       acharge=acharge+dabs(pcharge(iatom))
       else
+      call ljline(iatom)
       if(dchar.eq.'calc') then
       read(9,*) fx(iatom),fy(iatom),fz(iatom),
      ?ximass,pcharge(iatom)
@@ -2683,6 +2684,7 @@ c
       call exp6parm(ealpha,en,ea,eg,xn,eolj(iatom),rolj(iatom))
       ximass=xmass(iatom)
       else
+      call ljline(iatom)
       if(dchar.eq.'calc') then
       read(9,*) fx(iatom),fy(iatom),fz(iatom),
      ?ximass,pcharge(iatom)

@@ -14,11 +14,12 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from mobcal import cli, fortran, parameters
+from mobcal import cli, fortran, parameters, run
 from mobcal.io import ion, mobcalmpi, structure
 from mobcal.io.ion import Ion, IonError
 from mobcal.io.mfj import Mfj, MfjError
 from mobcal.io.mobcalmpi import MobcalMpiError, MobcalMpiMfj
+from mobcal.parameters import exp6 as exp6_tables
 
 TESTS = Path(__file__).resolve().parent
 DATA = TESTS / "data" / "ion"
@@ -200,9 +201,9 @@ def test_every_2012_input_still_reads():
         assert Mfj.read(path).atoms, path.name
 
 
-def test_the_2018_mmff94_layout_reads_as_the_2012_program_reads_it(tmp_path):
+def test_the_2018_mmff94_layout_is_read_by_its_first_five_fields(tmp_path):
     """Nine fields on every atom line from line 7 and no run line, as the 2018 MMFF94 programs
-    read: the 2012 program reads five fields, the mass rounding to the element key."""
+    read: the reader and the import take five fields, the mass rounding to the element key."""
     ls = lines()
     ls[5] = "1.0000"
     del ls[6]
@@ -213,6 +214,30 @@ def test_the_2018_mmff94_layout_reads_as_the_2012_program_reads_it(tmp_path):
     assert i.import_record["source"]["program"] == "mfj" and i.molecular_charge == 1
     assert i.mfj(parameters.shipped("he")) == Mfj.read(CHOLINE)
     assert i.per_atom == ion.from_mfj(NINE).per_atom  # the masses and alpha N A G, kept
+
+
+@pytest.mark.parametrize("gas", fortran.GASES)
+def test_a_run_under_an_element_table_refuses_the_2018_mmff94_layout(tmp_path, gas):
+    """A 12-6 calculation would read five of the nine fields and leave the parameters unread:
+    the file is refused before the program starts, runs under an exp-6 table, and its import
+    runs under both."""
+    ls = lines()
+    ls[5] = "1.0000"
+    del ls[6]
+    p = _write(ls, tmp_path)
+    with pytest.raises(MfjError, match=rf"^{p.name}: its atom lines carry the nine columns of "
+                                       r"the 2018 MMFF94 programs, which a 12-6 calculation "
+                                       r"does not read; run it under 2018-he or 2018-n2, or "
+                                       r"`ccs-ion import` it into an ion file, which runs under "
+                                       r"every method$"):
+        run.stage(p, parameters.shipped(gas))
+    assert run.stage(p, exp6_tables.shipped(gas)).data == p.read_bytes()
+    imported = ion.from_mfj(p).write(tmp_path / "imported.ion.json")
+    assert run.stage(imported, parameters.shipped(gas)).mfj == Mfj.read(CHOLINE)
+    assert run.stage(imported, exp6_tables.shipped(gas)).mfj.atoms == 21
+    ls[8] = " ".join(ls[8].split()[:5])  # nine fields on some lines only
+    with pytest.raises(MfjError, match=r"line 9: atom 3 does not have the nine fields"):
+        run.stage(_write(ls, tmp_path), parameters.shipped(gas))
 
 
 # --- ccs-ion import X.mfj ---------------------------------------------------------------------

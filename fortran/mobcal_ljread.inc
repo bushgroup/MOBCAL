@@ -331,3 +331,43 @@ c
       close (8)
       stop 1
       end
+c
+c     ***************************************************************
+c
+      subroutine ljline(iatom)
+c
+c     Refuses an atom line that carries nine numbers under a 12-6
+c     table, before FCOORD or NCOORD reads it. Such a line is that of
+c     an exp-6 input: the read of four or five numbers would take its
+c     coordinates, mass and charge and leave alpha, N, A and G unread
+c     without a word. The line is read as text, nine numbers are read
+c     from the text, and the file is put back one record, so that the
+c     caller's read takes the same line and is the statement it would
+c     be without this routine. V starts at a value no input holds, so
+c     a line the list-directed read ends early on, at a slash or a
+c     null value, does not count as nine. At the end of the file the
+c     file is put back too, and the caller's read meets the end.
+c
+      implicit double precision (a-h,m-z)
+      character*1024 line
+      dimension v(9)
+c
+      ios=-1
+      read(9,'(a)',end=10) line
+      do 20 i=1,9
+   20 v(i)=-1.d300
+      read(line,*,iostat=ios) (v(i),i=1,9)
+   10 backspace 9
+      if(ios.ne.0) return
+      do 30 i=1,9
+      if(v(i).eq.-1.d300) return
+   30 continue
+c
+      write(8,610) iatom
+      write(6,610) iatom
+  610 format(1x,'atom line',i7,' carries nine numbers (x, y, z, mass,',
+     ?' charge, alpha,',/1x,'N, A, G), which an exp-6 table reads and',
+     ?' this 12-6 table does not')
+      close (8)
+      stop 1
+      end

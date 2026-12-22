@@ -157,7 +157,8 @@ def test_the_gas_is_a_field_of_the_method(window):
 
 def test_an_exp6_method_needs_the_mmff94_parameters_of_every_atom(qtbot, window, tmp_path):
     """The row and the estimate say what the ion lacks and how to give it, the batch cannot be
-    added, and another method takes the ion again; a file that carries them is taken."""
+    added, and another method takes the ion again; a file that carries them is taken, and
+    refused in its turn by a method with an element table."""
     w = window
     add(qtbot, w, CHOLINE)
     assert w.add_batch_button.isEnabled()
@@ -171,7 +172,10 @@ def test_an_exp6_method_needs_the_mmff94_parameters_of_every_atom(qtbot, window,
     assert not w.exp6 and w.inputs.table.item(0, 5).text() == "ready"
     assert w.add_batch_button.isEnabled()
     w.inputs.clear()
-    add(qtbot, w, CHOLINE_2018)
+    add(qtbot, w, CHOLINE_2018)  # under 2012-n2: nine columns, which a 12-6 method refuses
+    status = w.inputs.table.item(0, 5)
+    assert status.text() == exp6.NINE_UNDER_LJ and not w.add_batch_button.isEnabled()
+    assert w.inputs.problems() == [f"{CHOLINE_2018.name}: {exp6.NINE_UNDER_LJ}"]
     for key in ("2018-he", "2018-n2"):
         w.apply_method(key)
         assert w.inputs.table.item(0, 5).text() == "ready"

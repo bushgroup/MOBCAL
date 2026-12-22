@@ -226,11 +226,14 @@ atom, taking the mass of every atom after it for an element key, and `mobcal run
 refuse it too, before the program starts.
 
 The third layout is that of the 2018 MMFF94 programs, which has nine fields on every atom line and no
-run line. The 12-6 programs read the first five fields of each atom line, the mass rounding to the
-key of the element, and the import reads those fields by the first layout. It keeps the masses and α,
-N, A, and G as columns of the ion file, each declared with its column of the source. An atom line
-without all nine fields is refused by the number of its atom, and so is a coordinate set that gives
-an atom other values than the first set does.
+run line. The import reads the first five fields of each atom line by the first layout, the mass
+rounding to the key of the element, and keeps the masses and α, N, A, and G as columns of the ion
+file, each declared with its column of the source. An atom line without all nine fields is refused
+by the number of its atom, and so is a coordinate set that gives an atom other values than the first
+set does. The methods with an element table refuse such a file given to `mobcal run` or to the window
+directly, before the program starts, since a 12-6 calculation would read five of its nine fields and
+leave the parameters unread; the programs refuse an atom line of nine numbers under an element table
+as well. The ion file imported from it runs under every method.
 
 In every layout the charges are the charge column of the file, the charge mode is that of the
 file, and the net charge is the integer the charges of every coordinate set sum to within
@@ -268,7 +271,8 @@ another element, or when a mass or a parameter is not positive. An atom with α 
 well, and the trajectories near it do not conserve energy [1]. An ion with some of the four parameter
 columns and not the others is refused as well, and so is an ion with neither the parameters nor the
 types. A `.mfj` in the layout of the 2018 programs runs under these methods as it is, and a `.mfj` in
-the 2012 layout, which holds no parameters, is refused.
+the 2012 layout, which holds no parameters, is refused. Under the other methods the 2018 layout is
+refused in turn, and the ion file imported from it runs.
 
 A run writes the nine-column `.mfj` of the 2018 programs from the ion file and keeps it in the run
 directory. To write that file for another program,

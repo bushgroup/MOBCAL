@@ -266,7 +266,9 @@ the first set keeps that order in its own `symbols`, and an atom line with four 
 
 A `.mfj` of the 2018 MMFF94 programs, with nine fields on every atom line and no run line, is read the
 same way, and its masses, α, N, A, and G become the `masses`, `mmff94_alpha`, `mmff94_n`, `mmff94_a`,
-and `mmff94_g` columns.
+and `mmff94_g` columns. The ion file runs under every method, whereas the `.mfj` itself runs under
+the exp-6 methods alone: a method with an element table refuses it, since it would read five of the
+nine fields.
 
 A nine-column `.mfj` written for MobCal-MPI is read by its own layout, which
 [A `.mfj` as the source](import.md#a-mfj-as-the-source) describes. The element of each atom is
