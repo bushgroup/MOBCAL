@@ -1,0 +1,50 @@
+{
+  "format": "ccs-method",
+  "version": 1,
+  "name": "MOBCAL 2018 (N2)",
+  "description": "The calculation of the MMFF94/exp-6 nitrogen program of 2018 (Lee et al., Analyst 2018, 143, 1786): the exp-6 potential with its published scale factors, 0.76 and 0.86, at 298 K and 50 trajectories per block, with RANLUX. The ion must carry the mass and the MMFF94 parameters, or the MMFF94 type, of every atom, and the result depends on the charge scheme.",
+  "gas": "N2",
+  "temperature": {
+    "value": 298,
+    "unit": "K"
+  },
+  "mobcal": {
+    "generator": "ranlux",
+    "imp": 50,
+    "itn": 10,
+    "inp": 40,
+    "inum": 250000,
+    "inor": 30,
+    "parameters": {
+      "format": 1,
+      "name": "MOBCAL 2018 nitrogen",
+      "sha256": "ef453fb080340f70c83bce101875e7de08f4424a5fddda7c2abfa4111c515600",
+      "rows_sha256": "b9ddc45149248b41513042435afa9bc83918595d4a7533f1a88ef950f8b56d37",
+      "shipped": true,
+      "gas": "N2",
+      "form": "exp6",
+      "mmff": {
+        "alpha": "1.739688487d0",
+        "N": "5.918d0",
+        "A": "3.1781544d0",
+        "G": "1.16175013d0"
+      },
+      "combining": {
+        "B": "0.2d0",
+        "beta": "12.d0",
+        "prefactor": "181.16d0",
+        "kcal": "4.184d3"
+      },
+      "exp6": {
+        "repulsion": "1.84d5",
+        "exponent": "12.d0",
+        "dispersion": "2.25d0",
+        "well": "1.1195d0"
+      },
+      "scale": {
+        "distance": "0.76",
+        "energy": "0.86"
+      }
+    }
+  }
+}

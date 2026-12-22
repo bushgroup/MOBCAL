@@ -1,0 +1,50 @@
+{
+  "format": "ccs-method",
+  "version": 1,
+  "name": "MOBCAL 2018 (He)",
+  "description": "The calculation of the MMFF94/exp-6 helium program of 2017 (Lee et al., Analyst 2017, 142, 4289): the exp-6 potential with its published scale factors, 0.98 and 0.81, at 298 K and 100 trajectories per block, with RANLUX. The ion must carry the mass and the MMFF94 parameters, or the MMFF94 type, of every atom.",
+  "gas": "He",
+  "temperature": {
+    "value": 298,
+    "unit": "K"
+  },
+  "mobcal": {
+    "generator": "ranlux",
+    "imp": 100,
+    "itn": 10,
+    "inp": 40,
+    "inum": 250000,
+    "inor": 30,
+    "parameters": {
+      "format": 1,
+      "name": "MOBCAL 2018 helium",
+      "sha256": "3a02a5fc2c001da218d57e4b647a931f0255890ebc3827c67dad164ba99f5406",
+      "rows_sha256": "35cb2972625ddc090560ae00b51cf234c1518849ea09768ee19f41d72934851f",
+      "shipped": true,
+      "gas": "He",
+      "form": "exp6",
+      "mmff": {
+        "alpha": "0.205236d0",
+        "N": "1.42d0",
+        "A": "4.40d0",
+        "G": "1.209d0"
+      },
+      "combining": {
+        "B": "0.2d0",
+        "beta": "12.d0",
+        "prefactor": "181.16d0",
+        "kcal": "4.184d3"
+      },
+      "exp6": {
+        "repulsion": "1.84d5",
+        "exponent": "12.d0",
+        "dispersion": "2.25d0",
+        "well": "1.1195d0"
+      },
+      "scale": {
+        "distance": "0.98",
+        "energy": "0.81"
+      }
+    }
+  }
+}

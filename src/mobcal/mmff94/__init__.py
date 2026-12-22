@@ -105,6 +105,23 @@ def types() -> dict[int, AtomType]:
                                 *f[1:5]) for f in _lines(VDW)}
 
 
+def elements() -> tuple[str, ...]:
+    """The elements with an MMFF94 type in both tables, lightest first: what an exp-6
+    calculation can take by type."""
+    held = {t.element for t in types().values()}
+    return tuple(s for _, s in sorted(ELEMENTS.items()) if s in held)
+
+
+@cache
+def key_symbols() -> dict[int, str]:
+    """Each element by its mass rounded to an integer, as a ``.mfj``'s fourth field is read."""
+    out: dict[int, str] = {}
+    for t in types().values():
+        if t.element in elements():
+            out[round(float(t.mass))] = t.element
+    return out
+
+
 @cache
 def from_tinker() -> dict[int, int]:
     """Each Tinker type number and its MMFF94 type."""

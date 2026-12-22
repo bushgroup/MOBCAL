@@ -54,7 +54,10 @@ to Q within ``TOLERANCE`` and are written as read, never rescaled.
 
 Elements. Each atom's key is its element's key in the shipped default table of every gas asked
 for (``mobcal.parameters``), and an element a table lacks is refused, naming the gas: helium's
-has no phosphorus. Nothing here adds a row.
+has no phosphorus. Nothing here adds a row. For the exp-6 potential, whose parameters go by
+MMFF94 type and not by element, the elements are those of the MMFF94 tables (``MMFF94`` among
+the ``gases``; ``mobcal.mmff94.elements``), chlorine, bromine and iodine among them. The record
+then names the element tables when both hold every atom, and carries no ``elements`` otherwise.
 
     from mobcal.io import structure
     s = structure.read("choline_sp.out")
@@ -83,6 +86,7 @@ UNIFORM = "uniform"
 COLUMN = "column"  # an .xyz file's fifth column
 KEY = "key"  # the .key beside a Tinker .xyz
 GASES = ("he", "n2")
+MMFF94 = "mmff94"  # among the gases: check the elements in the MMFF94 tables instead
 
 # The major version each program's outputs are tested on; another imports with a warning.
 TESTED = {"ORCA": "6", "Gaussian": "16"}
@@ -160,7 +164,7 @@ class Structure:
 @dataclass(frozen=True)
 class Imported:
     ion: ion.Ion
-    gases: tuple[str, ...]  # whose default tables the elements were checked in
+    gases: tuple[str, ...]  # whose default tables the elements were checked in, or MMFF94
 
     @property
     def record(self) -> dict:
@@ -171,7 +175,8 @@ class Imported:
     def mfj(self) -> Mfj:
         """The ``.mfj`` a run on the first gas's default table reads (the shipped tables agree
         on every key, so it is the same for each gas checked)."""
-        return self.ion.mfj(parameters.shipped(self.gases[0]))
+        gas = self.gases[0] if self.gases[0] in GASES else GASES[0]
+        return self.ion.mfj(parameters.shipped(gas))
 
 
 def read(path: Path | str) -> Structure:
@@ -514,12 +519,33 @@ def element_keys(symbols: tuple[str, ...] | list[str],
                 f"{sym} ({symbols.count(sym)} atom{'s' if symbols.count(sym) != 1 else ''}) is "
                 f"not in the {parameters.GAS[g]} element table, which holds {have}"
                 + (f"; the {', '.join(parameters.GAS[h] for h in others)} table has it, and "
-                   f"an import for that gas alone would take it" if others else ""))
+                   f"an import for that gas alone would take it" if others else "")
+                + ("; the exp-6 methods take it by its MMFF94 type, and `ccs-ion import "
+                   "--mmff94` checks for one" if sym in mmff94.elements() else ""))
         distinct = set(found.values())
         if len(distinct) != 1:  # the shipped tables agree on every key; a guard, not a case
             raise StructureError(f"{sym} has different keys in the tables: {found}")
         keys[sym] = distinct.pop()
     return keys
+
+
+def _table_keys(symbols: list[str] | tuple[str, ...], gases: tuple[str, ...]) \
+        -> tuple[dict[str, int] | None, tuple[str, ...]]:
+    """The elements' keys and the gases whose tables gave them. Under ``MMFF94`` an element is
+    checked against those tables, and the keys are the element tables' when both hold every
+    element, else None."""
+    if MMFF94 not in gases:
+        return element_keys(symbols, gases), gases
+    have = mmff94.elements()
+    missing = [s for s in dict.fromkeys(symbols) if s not in have]
+    if missing:
+        s = missing[0]
+        raise StructureError(f"{s} ({symbols.count(s)} atom{'s' if symbols.count(s) != 1 else ''}"
+                             f") has no type in the MMFF94 tables, which hold {', '.join(have)}")
+    try:
+        return element_keys(symbols, GASES), GASES
+    except StructureError:
+        return None, GASES
 
 
 def convert(structure: Structure, charges: str | None, net_charge: int | None = None,
@@ -548,7 +574,7 @@ def convert(structure: Structure, charges: str | None, net_charge: int | None = 
         raise StructureError(f"{s.path.name}: the {charges} charges sum to {total:+.6f}, "
                              f"{total - q_net:+.2e} e from the net charge {q_net:+d}; the "
                              f"import allows {TOLERANCE:g} e")
-    keys = element_keys(s.symbols, gases)
+    keys, of = _table_keys(s.symbols, gases)
     if label is None:
         label = _LABEL_UNSAFE.sub("_", f"{s.path.stem}_{charges}")[:FIELD_WIDTH]
     q_from = "output" if s.net_charge is not None else "given"
@@ -567,10 +593,11 @@ def convert(structure: Structure, charges: str | None, net_charge: int | None = 
         "charges": {"choice": charges, "net_charge": q_net, "net_charge_from": q_from,
                     "sum": total, "difference": total - q_net, "tolerance": TOLERANCE,
                     "available": list(s.charges), "refused": dict(s.unpaired)},
-        "elements": {"keys": keys, "tables": {
-            parameters.GAS[g]: {"name": t.name, "sha256": t.sha256}
-            for g, t in ((g, parameters.shipped(g)) for g in gases)}},
     }
+    if keys is not None:
+        record["elements"] = {"keys": keys, "tables": {
+            parameters.GAS[g]: {"name": t.name, "sha256": t.sha256}
+            for g, t in ((g, parameters.shipped(g)) for g in of)}}
     columns, per_atom = {"charges": {"unit": "e", "source": source}}, {}
     if s.mmff94_types is not None:
         columns["mmff94_types"] = {
@@ -587,7 +614,8 @@ def convert(structure: Structure, charges: str | None, net_charge: int | None = 
 def from_mfj(path: Path | str, gases: tuple[str, ...] = GASES) -> Imported:
     """The ion file of a ``.mfj``, the 2012 layout or MobCal-MPI's nine columns
     (``mobcal.io.ion.from_mfj``): its charges as read, its charge mode and label kept, so there
-    is no choice to make. Every element must be in the default table of each gas named."""
+    is no choice to make. Every element must be in the default table of each gas named, or in
+    the MMFF94 tables under ``MMFF94``."""
     path = Path(path)
     try:
         made = ion.from_mfj(path)
@@ -596,8 +624,8 @@ def from_mfj(path: Path | str, gases: tuple[str, ...] = GASES) -> Imported:
     except (ion.IonError, MfjError) as e:
         raise StructureError(f"{path}: {e}") from None
     # the first conformer's atoms, counted, then any element only a later conformer holds
-    element_keys([*made.symbols, *(s for c in made.conformers for s in c.symbols or ()
-                                   if s not in made.symbols)], gases)
+    _table_keys([*made.symbols, *(s for c in made.conformers for s in c.symbols or ()
+                                  if s not in made.symbols)], gases)
     return Imported(made, tuple(gases))
 
 

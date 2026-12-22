@@ -88,9 +88,12 @@ def test_monoisotopic_masses_name_the_same_elements():
 def test_a_mass_of_no_element_or_of_two_is_refused(monkeypatch):
     ls = lines()
     f = ls[7].split()
-    f[3] = "35.453"  # chlorine, which no shipped table holds
+    f[3] = "35.453"  # chlorine, which only the MMFF94 tables hold
     ls[7] = " ".join(f)
-    with pytest.raises(MobcalMpiError, match=r"atom 1: mass 35.453 u is within 0.25 u of no "
+    assert MobcalMpiMfj.parse(text(ls)).symbols()[0] == "Cl"
+    f[3] = "10.811"  # boron, which no shipped table holds
+    ls[7] = " ".join(f)
+    with pytest.raises(MobcalMpiError, match=r"atom 1: mass 10.811 u is within 0.25 u of no "
                                              r"element of the shipped tables, which hold H "):
         MobcalMpiMfj.parse(text(ls)).symbols()
     monkeypatch.setattr(mobcalmpi, "element_masses", lambda: {"N": 14.01, "X": 14.2})

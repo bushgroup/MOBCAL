@@ -1,7 +1,7 @@
 """The main window: the form, the queue, the progress and the results.
 
 Left, the form makes a ``mobcal.batch.Batch``: the inputs, a Method that fills every field
-(the five shipped methods, then the method files loaded or saved, remembered), Basics (gas,
+(the seven shipped methods, then the method files loaded or saved, remembered), Basics (gas,
 element table, seeds, temperature), an Advanced fold (generator, the five sampling counts, how
 the batch uses the cores), and the results folder, one per study, remembered. The method shown
 is the one the fields make, or *Custom (from …)* once a field moves off every method; the runs'
@@ -94,6 +94,7 @@ from mobcal.app.worker import BatchWorker
 from mobcal.batch import AUTO, CLASH, DEFAULT_SEED, DONE, Batch, BatchError
 from mobcal.io import ion
 from mobcal.io.structure import StructureError
+from mobcal.parameters import tables
 from mobcal.run import Job, Launcher, Result, Summary, cores, processors
 from mobcal.settings import Settings, Source
 
@@ -114,7 +115,7 @@ TOGGLE = {IDLE: ("Start queue", "start_queue"), RUNNING: ("Pause queue", "pause_
 MARK = {RUNNING: "Running", PAUSING: "Pausing", STOPPING: "Stopping", PAUSED: "Paused"}
 
 
-def _table_key(t: parameters.ParameterSet) -> str:
+def _table_key(t: tables.Table) -> str:
     """The Element table field's data for a table a method carried: no file names it."""
     return f"method:{t.sha256}"
 
@@ -233,7 +234,7 @@ class MainWindow(QMainWindow):
         self.batch_started = 0.0
         self._from = methods.DEFAULT  # the method the fields were last filled from, by ref
         # a table of one's own and its gas: a TOML file chosen, or a table a method carried
-        self._other_table: tuple[Path | parameters.ParameterSet, str] | None = None
+        self._other_table: tuple[Path | tables.Table, str] | None = None
         self.loaded: dict[str, methods.Method] = {}  # the method files in the list, by path
         self.dropped: list[str] = []  # remembered method files that no longer load, and why
         self._read_remembered_methods()
@@ -483,16 +484,16 @@ class MainWindow(QMainWindow):
 
     def _fill_tables(self, keep: str | Path | None) -> None:
         self.table_combo.clear()
-        for n in parameters.names(self.gas):
-            self.table_combo.addItem(f"{n} ({parameters.shipped(self.gas, n).name})", n)
+        for n in tables.names(self.gas):
+            self.table_combo.addItem(f"{n} ({tables.shipped(self.gas, n).name})", n)
         if self._other_table is not None and self._other_table[1] == self.gas:
             t = self._other_table[0]
-            if isinstance(t, parameters.ParameterSet):
+            if isinstance(t, tables.Table):
                 self.table_combo.addItem(f"{t.name} {IN_METHOD}", _table_key(t))
             else:
                 self.table_combo.addItem(t.name, str(t))
         self.table_combo.addItem(OTHER_TABLE, OTHER_TABLE)
-        if isinstance(keep, parameters.ParameterSet):
+        if isinstance(keep, tables.Table):
             keep = _table_key(keep)
         i = self.table_combo.findData(str(keep) if keep is not None else parameters.DEFAULT)
         self.table_combo.setCurrentIndex(i if i >= 0 else 0)
@@ -676,7 +677,7 @@ class MainWindow(QMainWindow):
             path, _ = QFileDialog.getOpenFileName(self, "Element table", "", "TOML (*.toml)")
             if path:
                 try:
-                    ps = parameters.load(path, gas=self.gas)
+                    ps = tables.load(path, gas=self.gas)
                 except parameters.ParameterError as e:
                     QMessageBox.warning(self, "Element table", str(e))
                     path = ""
@@ -685,16 +686,28 @@ class MainWindow(QMainWindow):
             self._fill_tables(self._other_table[0] if path else parameters.DEFAULT)
         self.fields_changed()
 
-    def table_value(self) -> str | parameters.ParameterSet | None:
+    def table_value(self) -> str | tables.Table | None:
         """The table the field holds: a shipped set's name, a TOML file's path, or the table a
         method carried; None when nothing is chosen."""
         v = self.table_combo.currentData()
         if v in (None, OTHER_TABLE):
             return None
         t = self._other_table[0] if self._other_table is not None else None
-        if isinstance(t, parameters.ParameterSet) and v == _table_key(t):
+        if isinstance(t, tables.Table) and v == _table_key(t):
             return t
         return v
+
+    @property
+    def exp6(self) -> bool:
+        """Whether the table the field holds is an exp-6 one, which needs the MMFF94 parameters
+        of every atom; a file that cannot be read is not one, and the batch says why."""
+        t = self.table_value()
+        try:
+            return t is not None and tables.is_exp6(
+                t if isinstance(t, tables.Table) else
+                tables.load(tables.path_for(t, self.gas), gas=self.gas))
+        except parameters.ParameterError:
+            return False
 
     def form_settings(self) -> Settings:
         values = {"temperature": self.temperature.value(),
@@ -711,13 +724,13 @@ class MainWindow(QMainWindow):
         except settings.SettingsError:
             return methods.CUSTOM
         gas, table = self.gas, self.table_value()
-        if isinstance(table, parameters.ParameterSet):
+        if isinstance(table, tables.Table):
             sha = table.sha256
-        elif table in parameters.names(gas):
-            sha = parameters.SHA256[parameters.SETS[gas][table]]
+        elif table in tables.names(gas):
+            sha = tables.pin(gas, table)
         else:
             try:
-                sha = parameters.load(table, gas=gas).sha256
+                sha = tables.load(table, gas=gas).sha256
             except (parameters.ParameterError, TypeError):
                 return methods.CUSTOM
         for ref in (self._from, *methods.METHODS, *self.loaded):
@@ -781,7 +794,7 @@ class MainWindow(QMainWindow):
                      result_ion="embed" if self.keep_ion.isChecked() else "reference")
 
     def update_estimate(self) -> None:
-        self.inputs.set_gas(self.gas)
+        self.inputs.set_gas(self.gas, self.exp6)
         problems = self.inputs.problems()
         if not self.inputs.items:
             problems = ["add an input"]
@@ -824,7 +837,7 @@ class MainWindow(QMainWindow):
                 return
             self.out_dir.mkdir(parents=True, exist_ok=True)
             for item in self.inputs.items:
-                item.write(self.out_dir, (self.gas,))
+                item.write(self.out_dir, (self.gas,), self.exp6)
         except (BatchError, settings.SettingsError, StructureError, OSError, ValueError) as e:
             QMessageBox.warning(self, "Add batch", str(e))
             return

@@ -5,7 +5,8 @@ runs the real binary: it reads the records, opens the input file named there, an
 output file named there. Like the program, it refuses, exit 1, a generator word on the seed
 record that is not ``ranlux`` or ``philox``, a word on the split record that is not ``static``
 or ``claim``, and ``claim`` on the combining run, and it refuses when ``parameters.tab`` is
-missing or rendered for the other gas; at ``philox`` it prints the program's Philox line in
+missing or rendered for the other gas (under an exp-6 table helium makes no projection pass,
+so it prints no ``PA``/``EHS``); at ``philox`` it prints the program's Philox line in
 place of the RANLUX ones; it reads ``settings.tab`` when there is one (the 2012 values
 otherwise), deals ``itn * inp`` blocks per set and writes the settings into each block file,
 and prints the temperature in its SUMMARY. What it writes is chosen by the input file's first
@@ -94,7 +95,8 @@ def main() -> int:
             return write(out, [f" {RENDERED} cannot be read as a MOBCAL-SETTINGS 1 file ({e})"],
                          1)
     blocks_per_set = settings.blocks_per_set
-    if head != ["MOBCAL-LJ", "1", {"he": "He", "n2": "N2"}[gas]]:
+    exp6 = head[:1] == ["MOBCAL-EXP6"]
+    if head != ["MOBCAL-EXP6" if exp6 else "MOBCAL-LJ", "1", {"he": "He", "n2": "N2"}[gas]]:
         return write(out, [" no parameters.tab for this gas in the run directory"], 1)
     label = Path(inp).read_text(encoding="latin-1").splitlines()[0].strip()
     words = label.split()
@@ -201,7 +203,7 @@ def main() -> int:
               f" temperature ={e(settings.temperature)}", seed_line]
     if mode == "ok":
         lines.append(f" structural asymmetry parameter ={e(1.2982)}")
-        if gas == "he":
+        if gas == "he" and not exp6:
             lines += ["", " mobility calculation by MOBIL4 (HS scattering)", "",
                       f" number of Monte Carlo trajectories ={settings.inum:7d}",
                       f" maximum number of reflections encountered ={4:3d}", "",
@@ -218,7 +220,7 @@ def main() -> int:
         n = sets
         pas, ehss, tms = ([x + i for i in range(1, n + 1)] for x in (pa, ehs, tm))
         asym = [1.2982 + i / 1e4 for i in range(1, n + 1)]
-        if gas == "he":
+        if gas == "he" and not exp6:
             lines += ["", " mobility calculation by MOBIL4 (HS scattering)", "",
                       f" number of Monte Carlo trajectories ={settings.inum:7d}", "",
                       f" minimum and maximum number of reflections ={3:3d}  {4:3d}", "", "",

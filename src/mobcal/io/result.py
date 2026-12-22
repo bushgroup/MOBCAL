@@ -54,7 +54,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from mobcal import methods, settings
-from mobcal.io import ion, strictjson
+from mobcal.io import exp6, ion, strictjson
 from mobcal.io.ion import Ion, IonError
 
 FORMAT = "ccs-result"
@@ -333,7 +333,7 @@ class Result:
                           "split": mb["split"]},
             "method": me["name"],
             "method_file": me["file"],
-            "parameters": dict(mb["parameters"]),
+            "parameters": {**mb["parameters"], "form": self.method.table.form},
             "settings": dict(mb["settings"]),
             "status": self.status,
         }
@@ -433,7 +433,7 @@ def unpack(r: Result, out_dir: Path | str = ".", force: bool = False) -> Unpacke
                           f"{source['sha256']}, and the run read one of SHA-256 "
                           f"{ie['file']['sha256']}")
     try:
-        data = Ion.parse(ion_text.decode("utf-8")).mfj(table).text().encode("latin-1")
+        data = exp6.staged(Ion.parse(ion_text.decode("utf-8")), table).encode("latin-1")
     except IonError as e:
         raise ResultError(f"{where}: the embedded ion does not run on the element table of "
                           f"the run: {e}") from None

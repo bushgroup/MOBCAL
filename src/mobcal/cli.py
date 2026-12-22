@@ -21,7 +21,7 @@ executables share one entry script, which picks the command by its own name.
     mobcal gui [--check]
     mobcal render-parameters he|n2 [DIR] [--method KEY|PATH] [--parameters PATH|NAME]
     ccs-ion import SOURCE [--charges KEY|uniform] [--net-charge Q] [--gas he|n2|both]
-                   [-o OUT.ion.json] [--force]
+                   [--mmff94] [-o OUT.ion.json] [--force]
     ccs-ion export ION.ion.json [--gas he|n2|both] [--parameters PATH|NAME] [-o OUT.mfj]
                    [--force]
     ccs-result unpack RESULT.result.json [-o DIR] [--force]
@@ -45,8 +45,10 @@ auto`` lets ``mobcal.estimate.allocate`` choose the runs in flight and each run'
 the ``--mode`` given (balanced by default); ``--mode`` alone implies ``--split auto``, and with
 ``--split W`` it is refused.
 ``--method`` picks the method (``mobcal.methods``), which carries the gas: a shipped one by its
-key, ``2012-philox-he`` by default, ``2012-he``, ``2012-n2``, ``2012-philox-n2`` or ``2000-he``,
-or a method file, ``NAME.method.json``, by its path. Both gases is two commands. A table,
+key, ``2012-philox-he`` by default, ``2012-he``, ``2012-n2``, ``2012-philox-n2``, ``2000-he``,
+``2018-he`` or ``2018-n2`` (the exp-6 potential, whose runs refuse an input without the mass and
+MMFF94 parameters of its atoms, ``mobcal.io.exp6``), or a method file, ``NAME.method.json``, by
+its path. Both gases is two commands. A table,
 generator or setting given beside it overrides it, and the run records ``custom``, or the
 shipped method the fields make.
 ``--rng`` picks the random number generator: Philox4x32-10, or ``ranlux``, the 2012 generator,
@@ -54,21 +56,25 @@ which with the 2012 seed reproduces the 2012 numbers (``mobcal.run.DEFAULT_RNG``
 driver's default is not the run file's). With ``--parameters PATH`` every run uses that element
 table instead of the method's, checked the same way and recorded the same way; it must be a
 table for the method's gas. ``--parameters NAME`` picks a shipped set by name (``2000``, the
-Jarrold group's 2000 helium table; ``2012``, the default for each gas,
-``mobcal.parameters.SETS``). The six single-value options (the temperature and the five
-sampling counts, ``mobcal.settings``) override the method's settings value by value; a set of
-settings to keep is a method file. Its exit status is 1 if any run failed.
+Jarrold group's 2000 helium table; ``2018``, the constants of the exp-6 potential;
+``2012``, the default for each gas, ``mobcal.parameters.tables``). The six single-value options
+(the temperature and the five sampling counts, ``mobcal.settings``) override the method's
+settings value by value; a set of settings to keep is a method file. Its exit status is 1 if
+any run failed.
 ``import`` writes an ion file, ``OUT.ion.json`` (``mobcal.io.ion``), from an ORCA or Gaussian
 output or an ``.xyz`` with the charges named by ``--charges`` (refused, listing what the file
 holds, until one is named), its provenance record inside it; ``mobcal.io.structure`` says what
 it reads and refuses, and an output of a version the import is not tested on is taken with a
 warning. With ``--gas he`` or ``n2`` an element only that gas's table holds is taken; by default
-the file must run in both. A ``.mfj``, the 2012 layout or the nine columns of MobCal-MPI or of
-the 2018 MMFF94 programs, is
+the file must run in both. ``--mmff94``, for the exp-6 methods, asks instead that each element
+have an MMFF94 type, which is the same for both gases. A ``.mfj``, the 2012 layout or the nine
+columns of MobCal-MPI or of the 2018 MMFF94 programs, is
 taken with its own charges (``--charges`` and ``--net-charge`` are refused), and written as
 ``SOURCE-STEM.ion.json`` by default.
 ``export`` writes the ``.mfj`` the 2012 program reads from an ion file, each element's key from
-the table of each gas asked for (both by default, which must agree), as a run stages it.
+the table of each gas asked for (both by default, which must agree), as a run stages it; with
+``--parameters 2018``, the nine columns the 2018 exp-6 programs read, which are the same for
+both gases.
 ``--scratch`` says what a split run that succeeds keeps of its workers' files
 (``mobcal.run.SCRATCH_MODES``); ``clean`` applies the same rule to finished split runs already
 on disk, a dry run unless ``--apply`` (``mobcal.clean``).
@@ -104,6 +110,7 @@ from pathlib import Path
 from mobcal import ROOT, __version__, estimate, fortran, methods, options, parameters, settings
 from mobcal.batch import AUTO, CLASH, DEFAULT_SEED, DONE, Batch, BatchError, prior, shared
 from mobcal.io.infile import DEALINGS, DEFAULT_DEALING, GENERATORS
+from mobcal.parameters import tables
 from mobcal.run import (
     DEFAULT_RESULT_ION,
     DEFAULT_RNG,
@@ -273,7 +280,7 @@ def parser() -> argparse.ArgumentParser:
                    help="Run directories, folders of them, result files (NAME.result.json), "
                         "or folders of result files.")
 
-    p = command("render-parameters", "Write the element table and the settings the program "
+    p = command("render-parameters", "Write the table and the settings the program "
                 "reads into a directory, for running the program there by hand.")
     p.add_argument("gas", choices=fortran.GASES, metavar="GAS",
                    help="The gas whose table is written: he or n2.")
@@ -307,6 +314,10 @@ def ion_parser() -> argparse.ArgumentParser:
                    help=options.cli_help("net_charge"))
     m.add_argument("--gas", choices=(*fortran.GASES, "both"), default="both",
                    help="Whose element table the atoms must be in. Default: both.")
+    m.add_argument("--mmff94", action="store_true",
+                   help="Check that each element has an MMFF94 type, which the methods 2018-he "
+                        "and 2018-n2 need, instead of a row in the element table of a gas. "
+                        "Chlorine, bromine, and iodine have types and no row.")
     m.add_argument("-o", "--out", type=Path, default=None, metavar="OUT.ion.json",
                    help="The ion file to write. Default: SOURCE-STEM_KEY.ion.json in the "
                         "current directory, or SOURCE-STEM.ion.json for a .mfj.")
@@ -320,7 +331,10 @@ def ion_parser() -> argparse.ArgumentParser:
                         "element must be in both tables. Default: both.")
     x.add_argument("--parameters", default=None, metavar="PATH|NAME",
                    help="This TOML file, or this shipped table by name "
-                        f"({options.set_names()}), instead of the default table for the gas.")
+                        f"({options.set_names()}), instead of the default table for the gas. "
+                        "With 2018, the file has the nine columns the 2018 programs read: x, y, "
+                        "z, mass, charge, and the MMFF94 parameters alpha, N, A, and G, as the "
+                        "ion file gives them or looked up from its MMFF94 types.")
     x.add_argument("-o", "--out", type=Path, default=None, metavar="OUT.mfj",
                    help="The file to write. Default: ION.mfj beside the ion file.")
     x.add_argument("--force", action="store_true", help="Replace OUT.mfj if it exists.")
@@ -480,15 +494,16 @@ def main(argv: list[str] | None = None) -> int:
                 st = m.settings
                 if table is None:
                     table = m.job_table()
-            ps = table if isinstance(table, parameters.ParameterSet) else \
-                parameters.load(parameters.path_for(table, args.gas), gas=args.gas)
+            ps = table if isinstance(table, tables.Table) else \
+                tables.load(tables.path_for(table, args.gas), gas=args.gas)
             args.dir.mkdir(parents=True, exist_ok=True)
             out = ps.render(args.dir)
             out_s = st.render(args.dir)
         except (parameters.ParameterError, methods.MethodError, OSError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
-        print(f"wrote {out}: {ps.name}, {len(ps.elements)} elements, from "
+        held = "the exp-6 constants" if tables.is_exp6(ps) else f"{len(ps.elements)} elements"
+        print(f"wrote {out}: {ps.name}, {held}, from "
               + (str(ps.path) if ps.path is not None else f"the method {args.method}"))
         print(f"wrote {out_s}: " + ("the 2012 settings" if st.is_default else
                                     " ".join(f"{k}={v:g}" for k, v in st.values().items())))
@@ -511,9 +526,20 @@ def ccs_result(argv: list[str] | None = None) -> int:
 COMMANDS = {"mobcal": main, "ccs-ion": ccs_ion, "ccs-result": ccs_result}  # by executable name
 
 
+def _checked(gases: tuple[str, ...]) -> str:
+    """How ``ccs-ion import`` says what it checked the elements in."""
+    from mobcal.io import structure
+    if structure.MMFF94 in gases:
+        return "with an MMFF94 type"
+    return (f"in the {' and '.join(parameters.GAS[g] for g in gases)} table"
+            f"{'s' if len(gases) > 1 else ''}")
+
+
 def _import(args: argparse.Namespace) -> int:
     from mobcal.io import structure
     gases = tuple(fortran.GASES) if args.gas == "both" else (args.gas,)
+    if args.mmff94:
+        gases = (structure.MMFF94,)
     if args.source.suffix.lower() == ".mfj":
         return _import_mfj(args, gases)
     try:
@@ -530,9 +556,7 @@ def _import(args: argparse.Namespace) -> int:
     print(f"wrote {out}: {imp.ion.atoms} atoms from {s.path.name}"
           + (f" ({s.program} {s.version})" if s.version else "")
           + f", {c['choice']} charges summing to {c['sum']:+.6f} (net charge "
-          f"{c['net_charge']:+d}), every element in the "
-          f"{' and '.join(parameters.GAS[g] for g in gases)} table"
-          f"{'s' if len(gases) > 1 else ''}")
+          f"{c['net_charge']:+d}), every element {_checked(gases)}")
     return 0
 
 
@@ -560,33 +584,33 @@ def _import_mfj(args: argparse.Namespace, gases: tuple[str, ...]) -> int:
           + f", {i.charge_mode} mode, "
           + (f"net charge {i.molecular_charge:+d}" if i.molecular_charge is not None
              else "no integer net charge")
-          + f", every element in the {' and '.join(parameters.GAS[g] for g in gases)} table"
-          f"{'s' if len(gases) > 1 else ''}")
+          + f", every element {_checked(gases)}")
     return 0
 
 
 def _export(args: argparse.Namespace) -> int:
-    from mobcal.io import ion
+    from mobcal.io import exp6, ion
     gases = tuple(fortran.GASES) if args.gas == "both" else (args.gas,)
     out = args.out or args.ion.with_name(ion.stem(args.ion) + ".mfj")
     try:
         i = ion.Ion.read(args.ion)
-        tables = [parameters.load(parameters.path_for(args.parameters, g), gas=g)
-                  for g in gases]
-        written = {t.name: i.mfj(t) for t in tables}
+        held = [tables.load(tables.path_for(args.parameters, g), gas=g) for g in gases]
+        written = {t.name: exp6.staged(i, t) for t in held}
         first = next(iter(written.values()))
-        if any(m != first for m in written.values()):
+        if any(text != first for text in written.values()):
             raise ion.IonError(f"the tables {' and '.join(written)} give an element different "
                                "keys; export for one gas")
         if out.exists() and not args.force:
             raise ion.IonError(f"{out} exists; not replacing it")
-        m = first.write(out)
+        out.write_bytes(first.encode("latin-1"))
     except (ion.IonError, parameters.ParameterError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    print(f"wrote {m}: {i.atoms} atoms, {len(i.conformers)} conformer"
-          f"{'s' if len(i.conformers) > 1 else ''}, keys of the "
-          f"{' and '.join(repr(t.name) for t in tables)} table{'s' if len(tables) > 1 else ''}")
+    how = ("the nine columns of the 2018 MMFF94 programs" if tables.is_exp6(held[0]) else
+           f"keys of the {' and '.join(repr(t.name) for t in held)} table"
+           f"{'s' if len(held) > 1 else ''}")
+    print(f"wrote {out}: {i.atoms} atoms, {len(i.conformers)} conformer"
+          f"{'s' if len(i.conformers) > 1 else ''}, {how}")
     return 0
 
 
@@ -645,12 +669,12 @@ def batch_from_args(args: argparse.Namespace) -> Batch:
     gas = method.gas
     # A shipped set's name stands for the gas's set of that name; a path, for one gas's table.
     try:
-        parameters.path_for(args.parameters, gas)
+        tables.path_for(args.parameters, gas)
     except parameters.ParameterError as e:
         raise UsageError(str(e)) from None
-    if args.parameters is not None and args.parameters not in parameters.names():
+    if args.parameters is not None and args.parameters not in tables.names():
         try:
-            ps = parameters.load(args.parameters)
+            ps = tables.load(args.parameters)
         except parameters.ParameterError as e:
             raise UsageError(str(e)) from None
         if ps.gas != gas:
@@ -728,7 +752,7 @@ def _run(args: argparse.Namespace) -> int:
                        if v != getattr(settings.DEFAULTS, k))
     print(f"method {batch.title()}, generator {gen}"
           + (f", settings {changed}" if changed else ", the 2012 settings")
-          + (f", element table {args.parameters}" if args.parameters else "")
+          + (f", table {args.parameters}" if args.parameters else "")
           + f", binaries from {fortran.binary_dir()}, output under {args.out}/", flush=True)
     print(estimate.describe(plan), flush=True)
 

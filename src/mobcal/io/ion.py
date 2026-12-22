@@ -14,7 +14,9 @@ Two conversions, both pure apart from the record of who wrote the file:
   share; a key none defines is refused. Coordinates, units, label, charge mode and correction
   factor are kept as read; a four-field atom line becomes a ``null`` charge; a set whose atom
   order differs from the first keeps its own ``symbols``. The masses and MMFF94 α N A G of a
-  file in the 2018 MMFF94 layout (``mobcal.io.mfj.mmff94_columns``) become columns. z is the
+  file in the 2018 MMFF94 layout (``mobcal.io.mfj.mmff94_columns``) become columns, and its
+  keys, which are masses, are named from the MMFF94 tables where the element tables have none
+  (chlorine, bromine, iodine and metals). z is the
   common integer of every set's charge sum within ``TOLERANCE``, else ``null``. Given a path to
   MobCal-MPI's nine-column layout (``mobcal.io.mobcalmpi.detect``), it reads that instead: each
   element named from its mass, the masses and MMFF94 α N A G kept as declared columns, line 6 (in
@@ -47,7 +49,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mobcal import __version__, fortran, parameters
+from mobcal import __version__, fortran, mmff94, parameters
 from mobcal.io import mobcalmpi, strictjson
 from mobcal.io.mfj import FIELD_WIDTH, MAX_ATOMS, MAX_SETS, Atom, Mfj, mmff94_columns
 
@@ -274,6 +276,8 @@ def from_mfj(source: Mfj | Path | str) -> Ion:
         m = Mfj.parse(text)
         given = mmff94_columns(text, m)
     names = key_symbols()
+    if given is not None:  # the fourth field is a mass, of any element the MMFF94 tables hold
+        names = mmff94.key_symbols() | names
     undefined = sorted({a.key for s in m.sets for a in s} - names.keys())
     if undefined:
         raise IonError(f"key{'s' if len(undefined) > 1 else ''} "
@@ -316,10 +320,12 @@ def from_mfj(source: Mfj | Path | str) -> Ion:
                        "program": "mfj", "version": None, "reader": f"mobcal {__version__}"},
             "charges": {"choice": "column",
                         "net_charge_from": "charges" if z is not None else None},
-            "elements": {"keys": {s: k for k, s in sorted(names.items()) if s in used},
-                         "tables": {parameters.GAS[g]: {"name": t.name, "sha256": t.sha256}
-                                    for g, t in ((g, parameters.shipped(g)) for g in GASES)}},
         }
+        if used <= set(key_symbols().values()):  # else no element table named every atom
+            record["elements"] = {
+                "keys": {s: k for k, s in sorted(names.items()) if s in used},
+                "tables": {parameters.GAS[g]: {"name": t.name, "sha256": t.sha256}
+                           for g, t in ((g, parameters.shipped(g)) for g in GASES)}}
     units = {v: k for k, v in UNITS.items()}[m.units]
     return Ion(m.label, z, units, m.correct, m.charge_mode, first, tuple(conformers),
                written_by(), columns, per_atom, import_record=record, written=now())
@@ -353,10 +359,12 @@ def _from_mobcalmpi(path: Path, data: bytes, text: str) -> Ion:
                    "line_6": m.line6, "run_line": m.run_line},
         "charges": {"choice": "column",
                     "net_charge_from": "charges" if z is not None else None},
-        "elements": {"keys": {s: keys[s] for s in sorted(set(symbols), key=keys.get)},
-                     "tables": {parameters.GAS[g]: {"name": t.name, "sha256": t.sha256}
-                                for g, t in ((g, parameters.shipped(g)) for g in GASES)}},
     }
+    if set(symbols) <= keys.keys():  # else no element table named every atom
+        record["elements"] = {
+            "keys": {s: keys[s] for s in sorted(set(symbols), key=keys.get)},
+            "tables": {parameters.GAS[g]: {"name": t.name, "sha256": t.sha256}
+                       for g, t in ((g, parameters.shipped(g)) for g in GASES)}}
     units = {v: k for k, v in UNITS.items()}[m.units]
     return Ion(m.label, z, units, 1.0, m.charge_mode, symbols,
                (Conformer(tuple((x.x, x.y, x.z) for x in a), q),), written_by(), columns,

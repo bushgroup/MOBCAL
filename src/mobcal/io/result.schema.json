@@ -218,7 +218,7 @@
       "required": ["cross_sections", "conformers", "trajectories"],
       "properties": {
         "cross_sections": {
-          "description": "The cross sections of the run, each the mean over coordinate sets: PA (projection approximation) and EHS (exact hard spheres) in helium, TM (trajectory method) in both gases.",
+          "description": "The cross sections of the run, each the mean over coordinate sets: PA (projection approximation) and EHS (exact hard spheres) in helium on an element table, TM (trajectory method) in both gases.",
           "$ref": "#/$defs/cross_sections",
           "propertyNames": {"enum": ["PA", "EHS", "TM"]},
           "minProperties": 1
@@ -283,7 +283,7 @@
           }
         },
         "parameters": {
-          "description": "The element table, by its name and the SHA-256 of the file.",
+          "description": "The table of the potential, an element table or an exp-6 one, by its name and the SHA-256 of the file.",
           "type": "object",
           "additionalProperties": false,
           "required": ["name", "sha256", "shipped"],
@@ -325,7 +325,7 @@
         "input_file_name": {"type": "string"},
         "input_label": {"type": "string"},
         "hard_sphere": {
-          "description": "The MOBIL4 pass (helium): its trajectories and the reflections counted; null where it was not run (nitrogen).",
+          "description": "The MOBIL4 pass (helium): its trajectories and the reflections counted; null where it was not run (nitrogen, and helium on an exp-6 table).",
           "oneOf": [
             {"type": "null"},
             {

@@ -16,8 +16,9 @@ document carried, which needs no file), the random number generator,
 Philox4x32-10 unless the job says ``ranlux``, the 2012 generator, which is what reproduces a
 2012 number, and the run settings (``mobcal.settings``: the temperature and the five sampling
 counts), the 2012 values unless the job says otherwise. The run directory's name carries
-``-ranlux`` when the job does, the table when it is not the gas's default (``-lj2000`` for a
-shipped set, ``-lj`` and the first eight hex digits of its SHA-256 for any other file), and each
+``-ranlux`` when the job does, the table when it is not the gas's default (``-lj2000`` or
+``-exp6`` for a shipped set, ``-lj`` or ``-exp6-`` and the first eight hex digits of its SHA-256
+for any other file), and each
 setting that differs from 2012 (``-t298-imp25``), so the same input and seed under another
 method never share a directory, and one results folder can hold a whole study.
 ``run_one`` checks the table (``mobcal.parameters``) and gives the job the directory
@@ -124,7 +125,7 @@ import psutil
 
 import mobcal
 from mobcal import fortran, methods, parameters, settings
-from mobcal.io import ion, mobcalmpi
+from mobcal.io import exp6, ion, mobcalmpi
 from mobcal.io import result as result_file
 from mobcal.io.block import all_names, block_name, block_of_claim, expected_names
 from mobcal.io.infile import (
@@ -139,7 +140,7 @@ from mobcal.io.infile import (
 from mobcal.io.ion import IonError
 from mobcal.io.mfj import Mfj, MfjError
 from mobcal.io.outfile import OutFile
-from mobcal.parameters import ParameterError, ParameterSet
+from mobcal.parameters import ParameterError, tables
 from mobcal.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -195,9 +196,10 @@ class Job:
     name: str | None = None  # the run directory's name; default <stem>-<gas>-<seed>[-ranlux]
     staged_name: str | None = None  # the input's name inside the run directory
     split: int | None = None  # W: run this one calculation across W processes
-    # the element table: None, the package's for the gas; a TOML file; or a table already read,
+    # the table, an element table or an exp-6 one (mobcal.parameters.tables): None, the
+    # package's element table for the gas; a TOML file; or a table already read,
     # as a method of one's own carries it (mobcal.methods.Method.job_table)
-    parameters: Path | ParameterSet | None = None
+    parameters: Path | tables.Table | None = None
     generator: str = DEFAULT_RNG  # the random number generator: philox, or ranlux (2012)
     settings: Settings = settings.DEFAULTS  # the temperature and the sampling counts
     dealing: str = DEFAULT_DEALING  # how a split run's blocks are shared: claimed, or static
@@ -215,6 +217,8 @@ class Job:
     set_name: str | None = field(default=None, init=False, compare=False, repr=False)
     table_sha256: str | None = field(default=None, init=False, compare=False, repr=False)
     table_tag: str = field(default="", init=False, compare=False, repr=False)
+    # whether the table is an exp-6 one, whose input carries each atom's parameters
+    exp6: bool = field(default=False, init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         if self.gas not in fortran.GASES:
@@ -238,12 +242,13 @@ class Job:
                              f"not {self.split!r}")
         object.__setattr__(self, "input", Path(self.input))
         object.__setattr__(self, "out_dir", Path(self.out_dir))
-        if self.parameters is not None and not isinstance(self.parameters, ParameterSet):
+        if self.parameters is not None and not isinstance(self.parameters, tables.Table):
             object.__setattr__(self, "parameters", Path(self.parameters))
-        set_name, sha, tag = _table(self.gas, self.parameters)
+        set_name, sha, tag, is_exp6 = _table(self.gas, self.parameters)
         object.__setattr__(self, "set_name", set_name)
         object.__setattr__(self, "table_sha256", sha)
         object.__setattr__(self, "table_tag", tag)
+        object.__setattr__(self, "exp6", is_exp6)
 
     def _from_file(self) -> methods.Method | None:
         """The method file the job was made from, while its fields are the file's."""
@@ -307,20 +312,20 @@ class Job:
     def parameters_path(self) -> Path | None:
         """The table's file: the package's for the gas, or the one named; None for a table a
         method document carried."""
-        if isinstance(self.parameters, ParameterSet):
+        if isinstance(self.parameters, tables.Table):
             return self.parameters.path
         return self.parameters or parameters.default_path(self.gas)
 
-    def table(self) -> ParameterSet:
-        """The element table, read and checked: from its file, or as the method carried it.
+    def table(self) -> tables.Table:
+        """The table, read and checked: from its file, or as the method carried it.
         Raises ParameterError."""
-        if isinstance(self.parameters, ParameterSet):
+        if isinstance(self.parameters, tables.Table):
             if self.parameters.gas != self.gas:
                 raise ParameterError(f"{self.parameters.where}: is a table for "
                                      f"{parameters.GAS[self.parameters.gas]}, not "
                                      f"{parameters.GAS[self.gas]}")
             return self.parameters
-        return parameters.load(self.parameters_path, gas=self.gas)
+        return tables.load(self.parameters_path, gas=self.gas)
 
 
 @dataclass(frozen=True)
@@ -335,7 +340,7 @@ class Result:
     conformers: list[dict[str, float]]  # per coordinate set
     parameters: dict = dataclasses.field(default_factory=dict)  # the set's record; {} if unread
     # the table the run rendered, None when it was not read; what the result file embeds
-    table: ParameterSet | None = dataclasses.field(default=None, compare=False, repr=False)
+    table: tables.Table | None = dataclasses.field(default=None, compare=False, repr=False)
     stopped: bool = False  # ended by a Stop, not by itself
     waiting: bool = False  # never started: the batch was drained first (Stop.drain)
 
@@ -386,30 +391,38 @@ class Staged:
 ion_charges = ion.charges_record  # record.json's account of an ion file's charges
 
 
-def stage(path: Path, table: ParameterSet) -> Staged:
+def stage(path: Path, table: tables.Table) -> Staged:
     """The ``.mfj`` a run on ``table`` stages from ``path``: a ``.mfj`` byte for byte, an ion
-    file written by ``Ion.mfj`` for that table. The file is read once, so the hashes are of the
-    bytes the run used. Raises OSError, MfjError (a ``.mfj`` the program would stop on, or
-    MobCal-MPI's nine-column layout, which the 2012 program misreads as an atom per field
-    line) or IonError (an ion file the reader refuses, or one the table cannot write)."""
+    file written for that table (``mobcal.io.exp6.staged``: by ``Ion.mfj`` for an element
+    table, in nine columns for an exp-6 one, which needs the mass and MMFF94 parameters of
+    every atom in either kind of input and refuses one without them). The file is read once, so
+    the hashes are of the bytes the run used. Raises OSError, MfjError (a ``.mfj`` the program
+    would stop on, or MobCal-MPI's nine-column layout, which the 2012 program misreads as an
+    atom per field line) or IonError (an ion file the reader refuses, or one the table
+    cannot write)."""
     path = Path(path)
     data = path.read_bytes()
     sha = hashlib.sha256(data).hexdigest()
     if ion.is_ion(path):
         try:
             i = ion.Ion.parse(data.decode("utf-8-sig"))
-            mfj = i.mfj(table)
+            written = exp6.staged(i, table)
         except UnicodeDecodeError as e:
             raise IonError(f"{path.name}: not UTF-8: {e}") from None
         except IonError as e:
             raise IonError(f"{path.name}: {e}") from None
-        staged = mfj.text().encode("latin-1")
-        return Staged(mfj, staged, sha, hashlib.sha256(staged).hexdigest(), ion_charges(i),
-                      data.decode("utf-8-sig"))
+        staged = written.encode("latin-1")
+        return Staged(Mfj.parse(written), staged, sha, hashlib.sha256(staged).hexdigest(),
+                      ion_charges(i), data.decode("utf-8-sig"))
     text = data.decode("latin-1")
     if mobcalmpi.detect(text):
         raise MfjError(f"{path.name} is in the nine-column layout of MobCal-MPI, which the 2012 "
                        "program would misread; `ccs-ion import` it into an ion file and run that")
+    if tables.is_exp6(table):
+        try:
+            return Staged(exp6.read_mfj(text), data, sha, sha)
+        except MfjError as e:
+            raise MfjError(f"{path.name}: {e}") from None
     return Staged(Mfj.parse(text), data, sha, sha)
 
 
@@ -423,25 +436,40 @@ def size(path: Path) -> tuple[int, int]:
     return m.atoms, m.coordinate_sets
 
 
-def _table(gas: str, path: Path | ParameterSet | None) -> tuple[str | None, str | None, str]:
-    """The shipped set a table file is by its pin, its SHA-256, and the label's part for it:
-    ``""`` for the gas's default set, ``-lj2000`` for another shipped set, ``-lj`` and eight hex
-    digits of the SHA-256 for any other file, ``-lj-<stem>`` for one that cannot be read (the
-    run says why). A table a method carried is named by the SHA-256 of the TOML file it was
-    taken from, so its runs land where the runs of that file do."""
+def _table(gas: str, path: Path | tables.Table | None) \
+        -> tuple[str | None, str | None, str, bool]:
+    """The shipped set a table file is by its pin, its SHA-256, the label's part for it, and
+    whether it is an exp-6 table. The label's part is ``""`` for the gas's default set,
+    ``-lj2000`` for another shipped element table, ``-exp6`` for the shipped exp-6 table, ``-lj``
+    or ``-exp6-`` and eight hex digits of the SHA-256 for any other file, ``-lj-<stem>`` for one
+    that cannot be read (the run says why). A table a method carried is named by the SHA-256 of
+    the TOML file it was taken from, so its runs land where the runs of that file do."""
     if path is None:
-        return parameters.DEFAULT, parameters.SHA256[parameters.FILES[gas]], ""
-    if isinstance(path, ParameterSet):
-        sha = path.sha256
+        return parameters.DEFAULT, parameters.SHA256[parameters.FILES[gas]], "", False
+    if isinstance(path, tables.Table):
+        sha, is_exp6 = path.sha256, tables.is_exp6(path)
     else:
         try:
             sha = hashlib.sha256(path.read_bytes()).hexdigest()
         except OSError:
-            return None, None, f"-lj-{path.stem}"
-    name = next((n for n, f in parameters.SETS[gas].items() if parameters.SHA256[f] == sha), None)
+            return None, None, f"-lj-{path.stem}", False
+        is_exp6 = _is_exp6(path, sha)
+    name = next((n for n in tables.names(gas) if tables.pin(gas, n) == sha), None)
     if name == parameters.DEFAULT:
-        return name, sha, ""
-    return name, sha, f"-lj{name}" if name else f"-lj{sha[:8]}"
+        return name, sha, "", False
+    if is_exp6:
+        return name, sha, "-exp6" if name else f"-exp6-{sha[:8]}", True
+    return name, sha, f"-lj{name}" if name else f"-lj{sha[:8]}", False
+
+
+@functools.lru_cache(maxsize=256)
+def _is_exp6(path: Path, sha256: str) -> bool:
+    """Whether a table file of this SHA-256 is an exp-6 table; False for one no reader takes,
+    whose run says why."""
+    try:
+        return tables.is_exp6(tables.load(path))
+    except ParameterError:
+        return False
 
 
 def row(run: dict) -> dict[str, object]:
@@ -621,7 +649,7 @@ def _failed(job: Job, message: str, returncode: int | None = None, seconds: floa
     return Result(job, False, message, returncode, seconds, output, {}, [])
 
 
-def _prepare(job: Job, d: Path, split: tuple[int, int] | None, pset: ParameterSet,
+def _prepare(job: Job, d: Path, split: tuple[int, int] | None, pset: tables.Table,
              staged: Staged, dealing: str = RECORD_DEFAULT_DEALING) -> None:
     """Make ``d`` ready for one start of the program: the staged ``.mfj`` written under its name,
     ``mobcal.in`` written, the element table and the settings rendered, and any output, record,
@@ -760,7 +788,7 @@ def run_one(job: Job, launcher: Launcher | None = None, *,
     return r
 
 
-def _run_serial(job: Job, command: list[str], staged: Staged, pset: ParameterSet,
+def _run_serial(job: Job, command: list[str], staged: Staged, pset: tables.Table,
                 running: Stop | None) -> Result:
     d = job.run_dir
     _prepare(job, d, None, pset, staged)
@@ -776,7 +804,7 @@ def _run_serial(job: Job, command: list[str], staged: Staged, pset: ParameterSet
     return _collect(job, d, rc, time.perf_counter() - t0)
 
 
-def _run_split(job: Job, command: list[str], staged: Staged, pset: ParameterSet,
+def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
                running: Stop | None, blocks: BlocksProgress | None,
                started: dt.datetime) -> tuple[Result, dict | None]:
     """The workers, the judgement of their blocks and the combining run: the result, and the
@@ -1170,7 +1198,7 @@ def _overrides(doc: dict, was: dict) -> dict:
     return {k: value(doc, k) for k in OVERRIDE_KEYS if value(doc, k) != value(was, k)}
 
 
-def _result_method(j: Job, table: ParameterSet | None = None) -> dict:
+def _result_method(j: Job, table: tables.Table | None = None) -> dict:
     """``inputs.method``: the run's method as a valid method document: shipped, from a file,
     or custom (the job's fields, named Custom, with what differs from the method it was made
     from)."""

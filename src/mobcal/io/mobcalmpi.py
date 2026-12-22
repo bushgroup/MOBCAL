@@ -17,7 +17,8 @@ The fourth field is a real mass, read as given, never looked up; the last four a
 van der Waals parameters of the atom's MMFF94 type, which the file does not name. This module
 reads that layout and nothing else; ``mobcal.io.ion.from_mfj`` turns it into an ion file.
 
-Each atom's element is named from its mass: the element of the shipped default tables whose
+Each atom's element is named from its mass: the element of the shipped default tables, or of
+the MMFF94 tables for the elements only those have (chlorine, bromine, iodine, metals), whose
 mass lies within ``MASS_TOLERANCE`` of it. The window holds an element's average mass (the 2012
 tables') and its monoisotopic mass (what MobCal-MPI's ``mass.prm`` gives C, N, O and S) for
 every element the tables hold; a mass in no element's window, or in two, is refused.
@@ -34,7 +35,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from mobcal import parameters
+from mobcal import mmff94, parameters
 from mobcal.io.mfj import (
     CHARGE_MODES,
     MAX_ATOMS,
@@ -153,11 +154,13 @@ def detect(text: str) -> bool:
 
 
 def element_masses() -> dict[str, float]:
-    """Each element of the shipped default tables and its mass there (they agree), lightest
-    first."""
+    """Each element of the shipped default tables and its mass there (they agree), and each
+    further element of the MMFF94 tables and its mass there, lightest first."""
     found: dict[str, float] = {}
     for gas in GASES:
         for e in parameters.shipped(gas).elements:
             found.setdefault(e.symbol, float(e.mass.lower().replace("d", "e")))
+    for t in mmff94.types().values():
+        found.setdefault(t.element, float(t.mass))
     return dict(sorted(found.items(), key=lambda kv: kv[1]))
 

@@ -31,6 +31,7 @@ from dataclasses import dataclass
 
 from mobcal import estimate, methods, parameters
 from mobcal.batch import AUTO, DEFAULT_SEED
+from mobcal.parameters import tables
 
 
 @dataclass(frozen=True)
@@ -41,10 +42,10 @@ class Description:
 
 
 def set_names() -> str:
-    """The shipped element tables and their gases: ``2012 (He, N2), 2000 (He)``."""
-    sets = parameters.SETS
-    return ", ".join(f"{n} ({', '.join(parameters.GAS[g] for g in sets if n in sets[g])})"
-                     for n in parameters.names())
+    """The shipped tables and their gases: ``2012 (He, N2), 2000 (He), 2018 (He, N2)``."""
+    gases = parameters.GAS
+    return ", ".join(f"{n} ({', '.join(gases[g] for g in gases if n in tables.names(g))})"
+                     for n in tables.names())
 
 
 # What each shipped method is, for the --method help.
@@ -56,6 +57,10 @@ _METHOD = {
     "2012-philox-n2": "the same in nitrogen",
     "2000-he": "the calculation of the 2000 helium release, its table at 298 K and 25 "
                "trajectories per block under RANLUX",
+    "2018-he": "the calculation of the MMFF94/exp-6 helium program of 2017, its potential and "
+               "scale factors at 298 K and 100 trajectories per block under RANLUX, for an ion "
+               "that carries the MMFF94 parameters or types of its atoms",
+    "2018-n2": "that of the nitrogen program of 2018, at 298 K and 50 trajectories per block",
 }
 assert set(_METHOD) == set(methods.METHODS)
 
@@ -85,7 +90,9 @@ SHARED = {
     "parameters": Description(
         "The element table, which gives each atom of the ion its mass and its Lennard-Jones "
         "and hard-sphere parameters in the gas: a table the package ships, or a TOML file "
-        "written for one gas.",
+        "written for one gas. The table 2018 holds instead the constants of the exp-6 "
+        "potential, under which the mass and the MMFF94 parameters of each atom come from the "
+        "input.",
         cli=f"A path to a table for the gas of the method, or a shipped table by name: "
             f"{set_names()}.",
         window="Other file… opens a TOML table written for the gas chosen."),
@@ -114,7 +121,7 @@ SHARED = {
         "velocity."),
     "inum": Description(
         "Trajectories of the projection-approximation and exact hard-sphere pass, which the "
-        "helium program alone makes."),
+        "helium program alone makes, and not under the exp-6 potential."),
     "inor": Description(
         "The most reflections followed per trajectory of the exact hard-sphere pass."),
     "mode": Description(
@@ -243,8 +250,10 @@ COLUMNS = {
         "Gas": "The buffer gas.",
         "TM (Å²)": "The trajectory-method cross section, the mean ± s.d. over seeds when there "
                    "are several.",
-        "PA (Å²)": "The projection-approximation cross section, calculated in helium alone.",
-        "EHS (Å²)": "The exact hard-sphere cross section, calculated in helium alone.",
+        "PA (Å²)": "The projection-approximation cross section, calculated in helium alone, and "
+                   "not under the exp-6 potential.",
+        "EHS (Å²)": "The exact hard-sphere cross section, calculated in helium alone, and not "
+                    "under the exp-6 potential.",
         "Status": "ok, or how many of the seeds failed or were stopped; for a failed run, the "
                   "cell tooltip gives the reason.",
         "Time": "The time the program took, summed over the seeds.",

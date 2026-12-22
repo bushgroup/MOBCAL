@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/bushgroup/MOBCAL/blob/main/src/mobcal/methods/method.schema.json",
   "title": "MOBCAL method file, ccs-method version 1",
-  "description": "A method: everything a calculation depends on but its input. The core (name, description, gas, temperature, seed) is what the method of any program has; the mobcal block holds what only the method of MOBCAL has: the random number generator, the five sampling counts and the element table, carried whole. The file is JSON, NAME.method.json, and this schema checks it as it stands. docs/methods.md is the specification. The rules that need more than the structure of the document are checked by mobcal.methods and listed on that page: every number token of the table is spelled with the declared kind of its column (a d exponent for double, none for single) and is greater than zero, and only the two expressions the 2012 source wrote hold an operator; the element keys are unique; the rows of the table hash to its rows_sha256; shipped is true exactly when sha256 is the pin of one of the shipped tables of the gas, and a shipped table equals that file field for field; the name must not be the name or the key of a shipped method, nor custom, in any letter case, and the window refuses besides the name of another method in its list; the temperature must be finite; the version, the five counts, the seed and the element keys are written as integers (1000, not 1000.0 or 1e3, which this schema takes as integers); itn x inp x imp is at most 9,999,999; a key may appear only once; and the name is refused when it holds any character that str.isprintable of Python rejects, of which this schema refuses only the controls.",
+  "description": "A method: everything a calculation depends on but its input. The core (name, description, gas, temperature, seed) is what the method of any program has; the mobcal block holds what only the method of MOBCAL has: the random number generator, the five sampling counts and the table of the potential, an element table or an exp-6 one, carried whole. The file is JSON, NAME.method.json, and this schema checks it as it stands. docs/methods.md is the specification. The rules that need more than the structure of the document are checked by mobcal.methods and listed on that page: every number token of an element table is spelled with the declared kind of its column (a d exponent for double, none for single) and is greater than zero, and only the two expressions the 2012 source wrote hold an operator; every number token of an exp-6 table is greater than zero; the element keys are unique; the rows of the table hash to its rows_sha256; shipped is true exactly when sha256 is the pin of one of the shipped tables of the gas, and a shipped table equals that file field for field; the name must not be the name or the key of a shipped method, nor custom, in any letter case, and the window refuses besides the name of another method in its list; the temperature must be finite; the version, the five counts, the seed and the element keys are written as integers (1000, not 1000.0 or 1e3, which this schema takes as integers); itn x inp x imp is at most 9,999,999; a key may appear only once; and the name is refused when it holds any character that str.isprintable of Python rejects, of which this schema refuses only the controls.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "version", "name", "gas", "temperature", "mobcal"],
@@ -75,7 +75,12 @@
           "description": "Reflections followed per hard-sphere trajectory (helium); 30 in 2012.",
           "type": "integer", "minimum": 1, "maximum": 100
         },
-        "parameters": {"$ref": "#/$defs/table"}
+        "parameters": {
+          "description": "The table of the potential: an exp-6 table when its form is exp6, an element table otherwise.",
+          "if": {"type": "object", "properties": {"form": {"const": "exp6"}}, "required": ["form"]},
+          "then": {"$ref": "#/$defs/exp6_table"},
+          "else": {"$ref": "#/$defs/table"}
+        }
       }
     },
     "table": {
@@ -135,6 +140,68 @@
         }
       ]
     },
+    "exp6_table": {
+      "description": "The constants of the exp-6 potential, whole: the tree of the TOML file they were taken from (docs/parameters.md), every number a string holding the Fortran literal, plus sha256 (of that TOML file), rows_sha256 (of the rendered table from its second line on) and shipped. The parameters of the atoms are in the input, not here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "name", "sha256", "rows_sha256", "shipped", "gas", "form", "mmff",
+                   "combining", "exp6", "scale"],
+      "properties": {
+        "format": {"const": 1},
+        "name": {"$ref": "#/$defs/table/properties/name"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "rows_sha256": {"$ref": "#/$defs/sha256"},
+        "shipped": {"type": "boolean"},
+        "gas": {"enum": ["He", "N2"]},
+        "form": {"const": "exp6"},
+        "mmff": {
+          "description": "The MMFF94 parameters of an atom of the gas.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["alpha", "N", "A", "G"],
+          "properties": {
+            "alpha": {"$ref": "#/$defs/double_literal"},
+            "N": {"$ref": "#/$defs/double_literal"},
+            "A": {"$ref": "#/$defs/double_literal"},
+            "G": {"$ref": "#/$defs/double_literal"}
+          }
+        },
+        "combining": {
+          "description": "The constants of the MMFF94 combining rules, and the joules in a kilocalorie.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["B", "beta", "prefactor", "kcal"],
+          "properties": {
+            "B": {"$ref": "#/$defs/double_literal"},
+            "beta": {"$ref": "#/$defs/double_literal"},
+            "prefactor": {"$ref": "#/$defs/double_literal"},
+            "kcal": {"$ref": "#/$defs/double_literal"}
+          }
+        },
+        "exp6": {
+          "description": "The constants of the exp-6 form.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repulsion", "exponent", "dispersion", "well"],
+          "properties": {
+            "repulsion": {"$ref": "#/$defs/double_literal"},
+            "exponent": {"$ref": "#/$defs/double_literal"},
+            "dispersion": {"$ref": "#/$defs/double_literal"},
+            "well": {"$ref": "#/$defs/double_literal"}
+          }
+        },
+        "scale": {
+          "description": "The factors on the distance and the depth of the well.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["distance", "energy"],
+          "properties": {
+            "distance": {"$ref": "#/$defs/literal"},
+            "energy": {"$ref": "#/$defs/literal"}
+          }
+        }
+      }
+    },
     "element": {
       "type": "object",
       "additionalProperties": false,
@@ -156,6 +223,16 @@
       "description": "A Fortran real literal as the source spells it (digits, one point, digits, an optional d exponent), or one of the two expressions the 2012 source wrote.",
       "type": "string", "maxLength": 32,
       "pattern": "^(?:[0-9]+\\.[0-9]*(?:[dD][+-]?[0-9]+)?|3\\.97d0/1\\.12246d0|4\\.2d0\\*0\\.01036427d0)$"
+    },
+    "literal": {
+      "description": "A Fortran real literal as the source spells it: digits, one point, digits, an optional d exponent.",
+      "type": "string", "maxLength": 32,
+      "pattern": "^[0-9]+\\.[0-9]*(?:[dD][+-]?[0-9]+)?$"
+    },
+    "double_literal": {
+      "description": "A Fortran real literal in double precision: digits, one point, digits, a d exponent.",
+      "type": "string", "maxLength": 32,
+      "pattern": "^[0-9]+\\.[0-9]*[dD][+-]?[0-9]+$"
     },
     "kind": {"enum": ["single", "double"]},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}

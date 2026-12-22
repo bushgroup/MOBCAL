@@ -41,6 +41,7 @@ from pathlib import Path
 
 from mobcal import estimate, fortran, methods, parameters, settings
 from mobcal.io.infile import DEALINGS, DEFAULT_DEALING, MAX_SEED
+from mobcal.parameters import tables
 from mobcal.run import DEFAULT_RESULT_ION, RECORD_JSON, RESULT_ION_MODES, Job, cores
 from mobcal.settings import Settings, Source
 
@@ -64,7 +65,7 @@ class Batch:
     seeds: tuple[int, ...] | None = None  # None: the method's first seed (Method.first_seed)
     # a shipped set's name, a TOML file, or a table already read (the window's, from a method
     # of one's own); None: the method's
-    parameters: str | parameters.ParameterSet | None = None
+    parameters: str | tables.Table | None = None
     generator: str | None = None  # None: the method's
     settings: Settings | None = None  # None: the method's
     split: int | str | None = AUTO  # W, "auto" (mobcal.estimate.allocate), or None: serial
@@ -122,12 +123,12 @@ class Batch:
             return self.settings
         return settings.resolve(**self.loaded.overrides())
 
-    def table(self) -> Path | parameters.ParameterSet | None:
-        """The element table as a job takes it: None for the gas's default set, a file, or a
+    def table(self) -> Path | tables.Table | None:
+        """The table as a job takes it: None for the gas's default set, a file, or a
         table a method carried. A method's own table goes with its gas: the gas changed over
         it, the runs take that gas's set of the same name, or its default set."""
         gas, m = self.resolved_gas, self.loaded
-        if isinstance(self.parameters, parameters.ParameterSet):
+        if isinstance(self.parameters, tables.Table):
             if self.parameters.gas != gas:
                 raise BatchError(f"{self.parameters.where}: is a table for "
                                  f"{parameters.GAS[self.parameters.gas]}, not "
@@ -136,7 +137,7 @@ class Batch:
         if self.parameters is not None:
             name: str | Path = self.parameters
         elif gas != m.gas:
-            name = m.set_name if m.set_name in parameters.SETS[gas] else parameters.DEFAULT
+            name = m.set_name if m.set_name in tables.names(gas) else parameters.DEFAULT
         elif m.set_name is None:
             return m.table
         else:
@@ -144,7 +145,7 @@ class Batch:
         if name == parameters.DEFAULT and self.parameters is None:
             return None
         try:
-            return parameters.path_for(name, gas)
+            return tables.path_for(name, gas)
         except parameters.ParameterError as e:
             raise BatchError(str(e)) from None
 
@@ -212,7 +213,7 @@ class Batch:
                 "out_dir": str(self.out_dir), "method": self.method, "gas": self.gas,
                 "seeds": list(self.seeds),
                 "parameters": self.parameters.document()
-                if isinstance(self.parameters, parameters.ParameterSet) else self.parameters,
+                if isinstance(self.parameters, tables.Table) else self.parameters,
                 "generator": self.generator,
                 "settings": None if st is None else st.values(),
                 "split": self.split, "dealing": self.dealing, "workers": self.workers,
@@ -227,11 +228,11 @@ class Batch:
         return from_entry(doc)[0]
 
 
-def _table(value: object) -> str | parameters.ParameterSet | None:
+def _table(value: object) -> str | tables.Table | None:
     """A queue file's ``parameters``: a name or a path as written, or a table it holds whole."""
     if isinstance(value, dict):
         try:
-            return parameters.from_document(value, "the element table of the queued batch")
+            return tables.from_document(value, "the table of the queued batch")
         except parameters.ParameterError as e:
             raise BatchError(str(e)) from None
     return value

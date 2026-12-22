@@ -26,10 +26,13 @@ import pytest
 from mobcal import batch, cli, estimate, fortran, methods, parameters, run, settings
 from mobcal.batch import Batch, BatchError
 from mobcal.io.infile import GENERATORS, MAX_SEED
+from mobcal.parameters import tables
 from mobcal.run import Job, Stop, run_many
 
 FAKE = Path(__file__).resolve().parent / "fake_mobcal.py"
 CHOLINE = fortran.FORTRAN_DIR / "Choline.mfj"
+CHOLINE_2018 = Path(__file__).resolve().parent / "data" / "ion" / "choline_2018.mfj"
+"""Choline in nine columns, with the masses and MMFF94 parameters an exp-6 method needs."""
 
 
 def launcher(job: Job) -> list[str]:
@@ -55,19 +58,23 @@ def staged(job: Job, d: Path) -> dict[str, bytes]:
 
 # --- the methods ----------------------------------------------------------------------------
 
-def test_the_five_methods():
+def test_the_seven_methods():
     assert list(methods.METHODS) == ["2012-he", "2012-n2", "2012-philox-he", "2012-philox-n2",
-                                     "2000-he"]
+                                     "2000-he", "2018-he", "2018-n2"]
     assert [m.title for m in methods.METHODS.values()] == [
         "MOBCAL 2012 (He)", "MOBCAL 2012 (N2)", "MOBCAL 2012 with Philox (He)",
-        "MOBCAL 2012 with Philox (N2)", "MOBCAL 2000 (He)"]
+        "MOBCAL 2012 with Philox (N2)", "MOBCAL 2000 (He)", "MOBCAL 2018 (He)",
+        "MOBCAL 2018 (N2)"]
     fields = {k: (m.gas, m.set_name, m.generator, m.overrides())
               for k, m in methods.METHODS.items()}
     assert fields == {"2012-he": ("he", "2012", "ranlux", {}),
                       "2012-n2": ("n2", "2012", "ranlux", {}),
                       "2012-philox-he": ("he", "2012", "philox", {}),
                       "2012-philox-n2": ("n2", "2012", "philox", {}),
-                      "2000-he": ("he", "2000", "ranlux", {"temperature": 298.0, "imp": 25})}
+                      "2000-he": ("he", "2000", "ranlux", {"temperature": 298.0, "imp": 25}),
+                      "2018-he": ("he", "2018", "ranlux", {"temperature": 298.0, "imp": 100}),
+                      "2018-n2": ("n2", "2018", "ranlux", {"temperature": 298.0, "imp": 50})}
+    assert [k for k, m in methods.METHODS.items() if m.exp6] == ["2018-he", "2018-n2"]
     assert methods.DEFAULT == "2012-philox-he" and methods.verify() == []
     assert all(m.shipped and m.key == m.ref == k for k, m in methods.METHODS.items())
 
@@ -82,6 +89,10 @@ OLD = {
     "2000-he": dict(gas="he", generator="ranlux",
                     parameters=parameters.shipped_path("he", "2000"),
                     settings=settings.resolve(temperature=298.0, imp=25)),
+    "2018-he": dict(gas="he", generator="ranlux", parameters=tables.shipped_path("he", "2018"),
+                    settings=settings.resolve(temperature=298.0, imp=100)),
+    "2018-n2": dict(gas="n2", generator="ranlux", parameters=tables.shipped_path("n2", "2018"),
+                    settings=settings.resolve(temperature=298.0, imp=50)),
 }
 # The same, as a command line of today that spells the fields out over another method.
 SPELLED = {
@@ -91,16 +102,21 @@ SPELLED = {
     "2012-philox-n2": ["--method", "2012-n2", "--rng", "philox"],
     "2000-he": ["--parameters", "2000", "--temperature", "298", "--imp", "25", "--rng",
                 "ranlux"],
+    "2018-he": ["--parameters", "2018", "--temperature", "298", "--imp", "100", "--rng",
+                "ranlux"],
+    "2018-n2": ["--method", "2012-n2", "--parameters", "2018", "--temperature", "298", "--imp",
+                "50"],
 }
 
 
 @pytest.mark.parametrize("key", list(methods.METHODS))
 def test_a_shipped_method_is_its_old_command_line_run_for_run(tmp_path, key):
     seeds = ["--seeds", "5013489,5013490"]
-    by_method = from_cli(tmp_path, str(CHOLINE), "--method", key, *seeds)
-    old = [Job(CHOLINE, seed=s, out_dir=tmp_path / "runs", **OLD[key])
+    choline = CHOLINE_2018 if methods.METHODS[key].exp6 else CHOLINE
+    by_method = from_cli(tmp_path, str(choline), "--method", key, *seeds)
+    old = [Job(choline, seed=s, out_dir=tmp_path / "runs", **OLD[key])
            for s in (5013489, 5013490)]
-    spelled = from_cli(tmp_path, str(CHOLINE), *SPELLED[key], *seeds)
+    spelled = from_cli(tmp_path, str(choline), *SPELLED[key], *seeds)
     a = by_method.jobs()
     for other in (old, spelled.jobs()):
         assert a == other and [j.label for j in a] == [j.label for j in other]
@@ -218,7 +234,7 @@ def test_save_writes_a_shipped_method_byte_for_byte(tmp_path, key):
     again are the same bytes, so one writer makes every method file, and the table each
     carries is its pinned TOML file's, in either form save takes it."""
     m = methods.METHODS[key]
-    for table in (m.set_name, parameters.shipped_path(m.gas, m.set_name), m.table):
+    for table in (m.set_name, tables.shipped_path(m.gas, m.set_name), m.table):
         again = methods.save(tmp_path / key, m.name, m.gas, table, m.generator, m.settings,
                              description=m.description, shipped=True)
         assert again.path == tmp_path / f"{key}.method.json"
@@ -233,10 +249,10 @@ def test_each_shipped_methods_table_renders_the_bytes_of_its_toml(tmp_path):
     for key, m in methods.METHODS.items():
         (tmp_path / "toml" / key).mkdir(parents=True)
         (tmp_path / "method" / key).mkdir(parents=True)
-        a = parameters.shipped(m.gas, m.set_name).render(tmp_path / "toml" / key)
+        a = tables.shipped(m.gas, m.set_name).render(tmp_path / "toml" / key)
         b = m.table.render(tmp_path / "method" / key)
         assert a.read_bytes() == b.read_bytes(), key
-        assert m.table.sha256 == parameters.SHA256[parameters.SETS[m.gas][m.set_name]]
+        assert m.table.sha256 == tables.pin(m.gas, m.set_name)
 
 
 @pytest.mark.parametrize("given, named", [("mine", "mine.method.json"),
@@ -1161,7 +1177,8 @@ def test_a_batch_round_trips_through_the_queue_file(tmp_path):
     got, problems = batch.load(path)
     assert got == [b1, b2, b3] and [b.jobs() for b in got] == [b1.jobs(), b2.jobs(), b3.jobs()]
     assert problems == ["queued batch 4: no method is named '1996'; the methods are 2012-he, "
-                        "2012-n2, 2012-philox-he, 2012-philox-n2, 2000-he, or the path of a "
+                        "2012-n2, 2012-philox-he, 2012-philox-n2, 2000-he, "
+                        "2018-he, 2018-n2, or the path of a "
                         "method file"]
     assert [b.title() for b in got] == ["Custom (from MOBCAL 2012 (He))", "MOBCAL 2000 (He)",
                                         "Mine"]

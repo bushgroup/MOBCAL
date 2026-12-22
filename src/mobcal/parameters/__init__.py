@@ -7,7 +7,9 @@ of ``if(imass(iatom).eq.NN)`` blocks; here each gas's table is a TOML file besid
 default set, named ``2012``. ``SETS`` adds the named alternates, so far one: ``2000`` for
 helium, the Jarrold group's 2000 table (``mobcal_He_2000.toml``, every token that release's
 literal). ``SHA256`` pins every shipped file as ``mobcal.fortran.SHA256`` pins the Fortran, and
-``verify`` compares. ``--parameters`` takes a set's name or a path (``path_for``).
+``verify`` compares. ``--parameters`` takes a set's name or a path (``path_for``). The exp-6
+table of each gas, the set ``2018``, is another kind (``mobcal.parameters.exp6``), and
+``mobcal.parameters.tables`` gives both kinds under one set of names.
 
 Every number in a file is a string holding the Fortran literal exactly as the 2012 source
 spells it, because the spelling is the precision: ``0.4020`` is a REAL(4) literal and
@@ -330,17 +332,7 @@ def from_document(doc: object, where: str, gas: str | None = None) -> ParameterS
     to its ``rows_sha256``; ``shipped`` must be true exactly when ``sha256`` is the pin of one
     of the gas's shipped sets, and a shipped table must equal that file field for field.
     ``where`` names the document in refusals. Raises ParameterError."""
-    if not isinstance(doc, dict):
-        raise ParameterError(f"{where}: must be an object holding the table")
-    unknown = [k for k in doc if k not in DOCUMENT_KEYS]
-    if unknown:
-        raise ParameterError(f"{where}: unknown key {unknown[0]!r}; the keys are "
-                             + ", ".join(DOCUMENT_KEYS))
-    for k in ("sha256", "rows_sha256"):
-        if not isinstance(doc.get(k), str) or not _SHA256.fullmatch(doc[k]):
-            raise ParameterError(f"{where}: {k} must be 64 lowercase hexadecimal digits")
-    if type(doc.get("shipped")) is not bool:
-        raise ParameterError(f"{where}: shipped must be true or false")
+    doc = _document_hashes(doc, where, DOCUMENT_KEYS)
     tree = {k: v for k, v in doc.items() if k in TOP_LEVEL}
     ps = _from_tree(tree, where, None, doc["sha256"], gas)
     if ps.rows_sha256 != doc["rows_sha256"]:
@@ -361,9 +353,26 @@ def from_document(doc: object, where: str, gas: str | None = None) -> ParameterS
     return ps
 
 
-def _difference(have: dict, want: dict) -> str | None:
+def _document_hashes(doc: object, where: str, keys: tuple[str, ...]) -> dict:
+    """An embedded table's object, its keys among ``keys`` and the three a TOML file does not
+    have well formed. Raises ParameterError."""
+    if not isinstance(doc, dict):
+        raise ParameterError(f"{where}: must be an object holding the table")
+    unknown = [k for k in doc if k not in keys]
+    if unknown:
+        raise ParameterError(f"{where}: unknown key {unknown[0]!r}; the keys are "
+                             + ", ".join(keys))
+    for k in ("sha256", "rows_sha256"):
+        if not isinstance(doc.get(k), str) or not _SHA256.fullmatch(doc[k]):
+            raise ParameterError(f"{where}: {k} must be 64 lowercase hexadecimal digits")
+    if type(doc.get("shipped")) is not bool:
+        raise ParameterError(f"{where}: shipped must be true or false")
+    return doc
+
+
+def _difference(have: dict, want: dict, keys: tuple[str, ...] = DOCUMENT_KEYS) -> str | None:
     """Where two embedded tables first differ, as ``element 14, sigma``; None when they agree."""
-    for k in DOCUMENT_KEYS:
+    for k in keys:
         a, b = have.get(k), want.get(k)
         if a == b:
             continue

@@ -2,7 +2,7 @@
 
 A method is the gas, the element table, the random number generator and the six run settings
 (``mobcal.settings``), and may carry a seed and a description. It is a JSON file,
-``NAME.method.json`` (``load``, ``save``), and five ship beside this module, pinned like the
+``NAME.method.json`` (``load``, ``save``), and seven ship beside this module, pinned like the
 element tables (``SHA256``, ``verify``), each known by its key, the file's name without
 ``.method.json``:
 
@@ -13,6 +13,11 @@ element tables (``SHA256``, ``verify``), each known by its key, the file's name 
                                   is the default of ``mobcal run`` and of the window
     2000-he                       the Jarrold group's 2000 helium release: its table, 298 K and
                                   ``imp`` 25, under RANLUX; it has no nitrogen form
+    2018-he, 2018-n2              the MMFF94/exp-6 programs of 2017 (helium) and 2018 (nitrogen):
+                                  the exp-6 potential with their published scale factors, 298 K
+                                  and ``imp`` 100 or 50, under RANLUX; the mass and the MMFF94
+                                  parameters of every atom come from the input
+                                  (``mobcal.io.exp6``)
 
 A method file of one's own follows the same format, ``ccs-method`` version 1, one JSON object:
 a core any program's method has, and one block of what only MOBCAL's has, the keys in this
@@ -27,7 +32,8 @@ order (``KEYS``, ``BLOCK``):
     "mobcal": {
       "generator": "philox"        philox or ranlux
       "imp": 1000, "itn": 10, "inp": 40, "inum": 250000, "inor": 30
-      "parameters": {...}          the element table, whole (mobcal.parameters.from_document)
+      "parameters": {...}          the element table or the exp-6 table, whole
+                                   (mobcal.parameters.tables.from_document)
     }
 
 Every key but ``description`` and ``seed`` is required, in the core and in the block, and an
@@ -96,6 +102,7 @@ from pathlib import Path
 from mobcal import parameters, settings
 from mobcal.io import strictjson
 from mobcal.io.infile import GENERATORS, MAX_SEED
+from mobcal.parameters import tables
 from mobcal.settings import DEFAULTS, Settings
 
 METHODS_DIR = Path(__file__).resolve().parent
@@ -113,6 +120,8 @@ SHA256 = {
     "2012-philox-he": "80d1cfc6f6c00f2e06a95126591364e901eff83e8f7442900775cfdd05413aaf",
     "2012-philox-n2": "4b23b8bd4df355a90e4527cba2c1bd91a8bdc06be3d1b87f86df0477e0e6ab09",
     "2000-he": "7e27c0c13c8636a158ba127268d3d0f26a68125497ea905aec5e24f08291bb58",
+    "2018-he": "a0effd3ce543430d77be68c13666eefe858e4d45d4fedb298b63327ee25d5d18",
+    "2018-n2": "f3785ca820a655ea9ceec8bdafb8fd68ade027adac406a996e38e770beb3e1ca",
 }
 
 FORMAT = "ccs-method"
@@ -141,7 +150,7 @@ class MethodError(ValueError):
 class Method:
     name: str  # what the window's list and the record say
     gas: str  # the package's spelling, he | n2
-    table: parameters.ParameterSet  # the element table the method carries
+    table: tables.Table  # the element table or the exp-6 table the method carries
     generator: str
     settings: Settings
     path: Path  # the method file
@@ -171,21 +180,27 @@ class Method:
 
     @property
     def set_name(self) -> str | None:
-        """The shipped set the table is (``2012``, ``2000``), None for a table of one's own."""
+        """The shipped set the table is (``2012``, ``2000``, ``2018``), None for any other."""
         return self.table.set_name
+
+    @property
+    def exp6(self) -> bool:
+        """Whether the potential is the exp-6 one, which takes each atom's parameters from the
+        input."""
+        return tables.is_exp6(self.table)
 
     @property
     def table_sha256(self) -> str:
         """The SHA-256 of the TOML file the table was taken from."""
         return self.table.sha256
 
-    def job_table(self) -> Path | parameters.ParameterSet | None:
+    def job_table(self) -> Path | tables.Table | None:
         """The table as a job takes it (``mobcal.run.Job.parameters``): None for the gas's
         default set, a shipped set's file, or the table itself for one of one's own."""
         if self.set_name == parameters.DEFAULT:
             return None
         if self.set_name is not None:
-            return parameters.shipped_path(self.gas, self.set_name)
+            return tables.shipped_path(self.gas, self.set_name)
         return self.table
 
     def overrides(self) -> dict[str, float | int]:
@@ -323,7 +338,7 @@ def from_document(doc: object, path: Path | str, sha256: str, shipped: bool = Fa
         raise MethodError(f"{where}.generator is {generator!r}; the generators are "
                           + ", ".join(GENERATORS))
     try:
-        table = parameters.from_document(block["parameters"], f"{where}.parameters", gas=gas)
+        table = tables.from_document(block["parameters"], f"{where}.parameters", gas=gas)
     except parameters.ParameterError as e:
         raise MethodError(str(e)) from None
     try:
@@ -339,16 +354,16 @@ def from_document(doc: object, path: Path | str, sha256: str, shipped: bool = Fa
     return Method(name, gas, table, generator, st, path, sha256, shipped, seed, description)
 
 
-def table_for(table: str | Path | parameters.ParameterSet, gas: str) -> parameters.ParameterSet:
+def table_for(table: str | Path | tables.Table, gas: str) -> tables.Table:
     """A table as a method carries it: a shipped set's name, a TOML file's path, or the table
     itself. Raises MethodError."""
-    if isinstance(table, parameters.ParameterSet):
+    if isinstance(table, tables.Table):
         if table.gas != gas:
             raise MethodError(f"{table.where}: is a table for {parameters.GAS[table.gas]}, not "
                               f"{parameters.GAS[gas]}")
         return table
     try:
-        return parameters.load(parameters.path_for(table, gas), gas=gas)
+        return tables.load(tables.path_for(table, gas), gas=gas)
     except parameters.ParameterError as e:
         raise MethodError(str(e)) from None
 
@@ -370,7 +385,7 @@ def dumps(doc: dict) -> str:
     return json.dumps(ordered, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
 
 
-def document(name: str, gas: str, table: parameters.ParameterSet, generator: str,
+def document(name: str, gas: str, table: tables.Table, generator: str,
              st: Settings, seed: int | None = None, description: str | None = None) -> dict:
     """A method document with every key in order, as ``save`` writes one: the table whole,
     the temperature an integer when it is one, ``seed`` and ``description`` only when given."""
@@ -386,7 +401,7 @@ def document(name: str, gas: str, table: parameters.ParameterSet, generator: str
     return doc
 
 
-def save(path: Path | str, name: str, gas: str, table: str | Path | parameters.ParameterSet,
+def save(path: Path | str, name: str, gas: str, table: str | Path | tables.Table,
          generator: str, st: Settings, seed: int | None = None,
          description: str | None = None, shipped: bool = False) -> Method:
     """Write a method file with every key, the table whole (a shipped set's name, a TOML
@@ -513,6 +528,14 @@ REFERENCES = {
                      "Compounds by Ion Mobility Mass Spectrometry: Comparison of Theoretical "
                      "and Experimentally Derived Nitrogen Collision Cross Sections. Anal. Chem. "
                      "2012, 84, 1026-1033.",
+    "lee2017": "Lee, J. W.; Davidson, K. L.; Bush, M. F.; Kim, H. I. Collision Cross Sections "
+               "and Ion Structures: Development of a General Calculation Method via "
+               "High-Quality Ion Mobility Measurements and Theoretical Modeling. Analyst 2017, "
+               "142, 4289-4298.",
+    "lee2018": "Lee, J. W.; Lee, H. H. L.; Davidson, K. L.; Bush, M. F.; Kim, H. I. Structural "
+               "Characterization of Small Molecular Ions by Ion Mobility Mass Spectrometry in "
+               "Nitrogen Drift Gas: Improving the Accuracy of Trajectory Method Calculations. "
+               "Analyst 2018, 143, 1786-1796.",
     "luscher1994": "Lüscher, M. A Portable High-Quality Random Number Generator for Lattice "
                    "Field Theory Simulations. Comput. Phys. Commun. 1994, 79, 100-110.",
     "james1994": "James, F. RANLUX: A Fortran Implementation of the High-Quality Pseudorandom "
@@ -523,6 +546,7 @@ REFERENCES = {
                   "(SC11); ACM: New York, 2011; Article 16.",
 }
 _GAS_WORD = {"he": "helium", "n2": "nitrogen"}
+_EXP6_PAPER = {"he": "lee2017", "n2": "lee2018"}  # what a calculation under 2018-GAS cites
 _GENERATOR = {"ranlux": ("RANLUX at luxury level 3", ("luscher1994", "james1994")),
               "philox": ("Philox4x32-10", ("salmon2011",))}
 # An import's choice of charges (``mobcal.io.structure``) as a methods section names it.
@@ -584,10 +608,11 @@ def _join(words: list[str]) -> str:
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
-def charges(inp: dict) -> str | None:
+def charges(inp: dict, exp6: bool = False) -> str | None:
     """What a run's partial charges were, as a methods section says it, from its record's
     ``input`` block; None when the record does not say: a ``.mfj`` input, an ion file without
-    an import record, or a record written before ion files' records carried one."""
+    an import record, or a record written before ion files' records carried one. ``exp6``: the
+    run was under an exp-6 table, whose ``equal`` mode divides the charge of the input."""
     imp = inp.get("import")
     if imp is None:
         return None
@@ -595,6 +620,8 @@ def charges(inp: dict) -> str | None:
     choice = imp["charges"]["choice"]
     if mode == "none":
         return "not assigned"
+    if mode == "equal" and exp6:
+        return "their sum in the input divided equally among the atoms"
     if mode == "equal":  # the 2012 program puts 1/N on every atom, whatever the column holds
         return "+1 e divided equally among the atoms"
     if choice == "uniform":
@@ -620,24 +647,29 @@ def text(records: list[dict]) -> str:
     if not done:
         raise ValueError("no completed run to describe")
     order: list[str] = []
+
+    def exp6(d: dict) -> bool:
+        return d["parameters"].get("form") == tables.exp6.FORM
+
     versions = sorted({d["mobcal_version"] for d in done})
     groups: dict[tuple, list[dict]] = {}
     for d in done:
         s = d["settings"]
         key = (d["binary"]["gas"], record_method(d), d["parameters"]["name"],
-               d["parameters"]["sha256"], d["mobcal_in"]["generator"],
+               d["parameters"]["sha256"], exp6(d), d["mobcal_in"]["generator"],
                *(s[k] for k in settings.NAMES))
         groups.setdefault(key, []).append(d)
 
     gases = sorted({k[0] for k in groups}, key=list(_GAS_WORD).index)
-    first = ["mesleh1996"] + (["shvartsburg1996"] if "he" in gases else []) \
+    first = ["mesleh1996"] + (["shvartsburg1996"] if any(
+        k[0] == "he" and not k[4] for k in groups) else []) \
         + (["kim2008"] if "n2" in gases else []) + ["campuzano2012"]
     program = (f"Collision cross sections were calculated by the trajectory method "
                f"({_cite(first, order)}) in {_join([_GAS_WORD[g] for g in gases])} with "
                f"MOBCAL {_join(versions)} ({REPOSITORY}), which runs the programs of the "
                f"MOBCAL 2012 release ({_cite(['campuzano2012'], order)}).")
     sentences = [program]
-    said = [charges(d["input"]) for d in done]
+    said = [charges(d["input"], exp6(d)) for d in done]
     if all(said):  # every run's charges are on record, or the paragraph says nothing of them
         inputs: dict[str, set[str]] = {}
         for d, s in zip(done, said, strict=True):
@@ -650,17 +682,24 @@ def text(records: list[dict]) -> str:
                 [f"{s} for {n[s]} {'ion file' if n[s] == 1 else 'ion files'}"
                  for s in inputs]) + ".")
     for key, docs in groups.items():
-        gas, method, table, _, generator, t, imp, itn, inp, inum, inor = key
+        gas, method, table, _, mmff94, generator, t, imp, itn, inp, inum, inor = key
         what = {f"2012-{gas}": "the method of the MOBCAL 2012 release",
                 f"2012-philox-{gas}": "the method of the MOBCAL 2012 release with its random "
                                       "number generator replaced",
                 "2000-he": "the method of the 2000 MOBCAL release",
+                f"2018-{gas}": "the MMFF94/exp-6 method of the MOBCAL 2018 release",
                 CUSTOM: "custom settings"}.get(method, f"the method {method}")
         if method == "2000-he":
             what += f" ({_cite(['mesleh1996', 'shvartsburg1996'], order)})"
+        source = f"the {table} element table"
+        if mmff94:
+            source = (f"the exp-6 potential with the constants and scale factors of the {table} "
+                      "table, the mass and the MMFF94 van der Waals parameters of each atom from "
+                      f"the input ({_cite([_EXP6_PAPER[gas]], order)})")
         gen, gen_refs = _GENERATOR[generator]
-        hs = (f", and {inum:,} trajectories with {inor} reflections each for the projection "
-              f"approximation and exact hard-sphere scattering") if gas == "he" else ""
+        hs = ("" if gas != "he" or mmff94 else
+              f", and {inum:,} trajectories with {inor} reflections each for the projection "
+              f"approximation and exact hard-sphere scattering")
         seeds = sorted({d["mobcal_in"]["seed"] for d in docs})
         if len(seeds) == 1:
             seed = f"at seed {seeds[0]}"
@@ -668,7 +707,7 @@ def text(records: list[dict]) -> str:
             seed = (f"at {len(seeds)} seeds per structure, and each cross section is the mean "
                     f"and standard deviation over its {len(seeds)} runs")
         sentences.append(
-            f"The {_GAS_WORD[gas]} calculations used {what}: the {table} element table, "
+            f"The {_GAS_WORD[gas]} calculations used {what}: {source}, "
             f"{t:g} K, {itn * inp * imp:,} trajectories per structure for the trajectory method "
             f"({itn} cycles of {inp} velocity points of {imp:,} trajectories){hs}, and random "
             f"numbers from {gen} ({_cite(gen_refs, order)}), {seed}.")

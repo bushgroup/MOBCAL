@@ -179,6 +179,7 @@ _want = {"mobcal_He.toml", "mobcal_He_2000.toml", "mobcal_N2.toml",
          "mobcal_He_exp6.toml", "mobcal_N2_exp6.toml", "vdw.prm", "mass.prm",
          "2012-he.method.json", "2012-n2.method.json", "2012-philox-he.method.json",
          "2012-philox-n2.method.json", "2000-he.method.json",
+         "2018-he.method.json", "2018-n2.method.json",
          "result.schema.json", "ion.schema.json", "method.schema.json"}
 if _tables != _want:
     raise RuntimeError(f"Refusing to build: the data files in the bundle are {_tables}, not "

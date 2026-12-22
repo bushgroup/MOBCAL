@@ -13,6 +13,9 @@ version)", with the warning in its tooltip. At Add batch the import is written a
 import`` writes it, an ``.ion.json``, into ``imported/`` in the results folder, and the batch runs
 that file, so the study folder holds what was run; the ``.mfj`` each run reads is staged in its
 run directory.
+Under an exp-6 table a row says what the ion lacks of the mass and MMFF94 parameters of every
+atom, and how to give them (``mobcal.io.exp6.problem``, asked on the thread pool as the file is
+read), and an import's elements need MMFF94 types instead of rows in the element tables.
 An ion file already there that holds the same ion is kept, not rewritten, so that its SHA-256,
 which the earlier runs' records name, still matches and those runs read as done.
 """
@@ -40,7 +43,7 @@ from PySide6.QtWidgets import (
 
 from mobcal import options
 from mobcal.app import tip
-from mobcal.io import ion, mobcalmpi, structure
+from mobcal.io import exp6, ion, mobcalmpi, structure
 from mobcal.io.mfj import Mfj, MfjError
 
 # The ESP fit preselected when the file holds it, first found: Merz-Kollman, the scheme of the
@@ -57,6 +60,9 @@ MINUS = "−"
 NO_COLUMN = "—"
 INTEGER_WITHIN = 0.01  # a sum this close to an integer is shown as the integer, in e
 MODE_WORDS = {"calc": "from file", "equal": "uniform", "none": "none"}
+# Under an exp-6 table the helium program reads equal as the nitrogen one does.
+EQUAL_EXP6 = ("Line 5 reads equal: under an exp-6 table both programs give every atom the sum of "
+              "the column over N.")
 MODE_TIPS = {
     "calc": "Line 5 reads calc: the charges are the fifth column as given, in both gases.",
     "equal": "Line 5 reads equal: helium gives every atom 1/N, so the ion is +1 whatever the "
@@ -88,13 +94,14 @@ def format_charge(q: float) -> str:
     return f"{q:+.3f}".replace("-", MINUS)
 
 
-def mfj_charge_cells(mode: str, sums: tuple[float, ...]) -> tuple[str, str, str, str]:
+def mfj_charge_cells(mode: str, sums: tuple[float, ...],
+                     exp6: bool = False) -> tuple[str, str, str, str]:
     """An ``.mfj`` or ion file row's Charges and Net charge cells, each with its tooltip, as
     (charges, tip, net charge, tip), from line 5 (an ion file's ``charge_mode``) and each set's
     column sum (empty when the file has no charge column). The mode decides which charge each
-    gas uses; see ``mobcal.io.mfj``."""
+    gas uses; see ``mobcal.io.mfj``. Under an exp-6 table (``exp6``) they agree."""
     q = sums[0] if sums else None
-    if mode == "calc":
+    if mode == "calc" or (exp6 and mode == "equal" and q is not None):
         net = format_charge(q)
     elif mode == "equal":
         net = f"+1 He / {format_charge(q) if q is not None else NO_COLUMN} N2"
@@ -106,7 +113,8 @@ def mfj_charge_cells(mode: str, sums: tuple[float, ...]) -> tuple[str, str, str,
         tip = f"Σq of set 1 is {q:.6f} e."
         if any(abs(s - q) > INTEGER_WITHIN for s in sums[1:]):
             tip += " Σq by set: " + ", ".join(f"{s:.6f}" for s in sums) + "."
-    return MODE_WORDS[mode], MODE_TIPS[mode], net, tip.replace("-", MINUS)
+    how = EQUAL_EXP6 if exp6 and mode == "equal" else MODE_TIPS[mode]
+    return MODE_WORDS[mode], how, net, tip.replace("-", MINUS)
 
 
 @dataclass
@@ -123,16 +131,21 @@ class Input:
     charge_mode: str | None = None  # an .mfj's line 5, an ion file's charge_mode
     charge_sums: tuple[float, ...] = ()  # each set's column sum; empty without a column
 
+    exp6_problem: str = ""  # why it cannot run under an exp-6 table, or empty
+
     @property
     def needs_net_charge(self) -> bool:
         return self.structure is not None and self.structure.net_charge is None
 
-    def problem(self, gas: str = "") -> str:
-        """What stops this input from running in ``gas`` (the batch's), or empty."""
+    def problem(self, gas: str = "", exp6: bool = False) -> str:
+        """What stops this input from running in ``gas`` (the batch's), under an exp-6 table or
+        an element table, or empty."""
         if self.state == "reading":
             return f"{self.path.name} is still being read"
         if self.state == "error":
             return f"{self.path.name}: {self.error}"
+        if exp6 and self.exp6_problem:
+            return f"{self.path.name}: {self.exp6_problem}"
         if self.kind == "import" and self.charges is None:
             return f"{self.path.name}: choose its charges"
         if self.kind == "import" and self.needs_net_charge and self.net_charge is None:
@@ -149,19 +162,21 @@ class Input:
             return self.path
         return Path(out_dir) / IMPORTED / structure.default_name(self.path, self.charges)
 
-    def write(self, out_dir: Path, gases: tuple[str, ...]) -> Path:
+    def write(self, out_dir: Path, gases: tuple[str, ...], exp6: bool = False) -> Path:
         """Write an import's ion file, replacing an earlier one of the same source and choice
         unless it holds the same ion (``same_ion``), which is kept as it is; an ion file or an
         ``.mfj`` is used where it is. The elements are checked against both gases' default
         tables where they are in both, so that a helium and a nitrogen batch of one import run
-        one ion file, else against ``gases``'. Raises StructureError."""
+        one ion file, else against ``gases``', or for a batch on an exp-6 table (``exp6``) against
+        the MMFF94 types. Raises StructureError."""
         if self.kind in RUN_AS_IS:
             return self.path
         try:
             imp = structure.convert(self.structure, self.charges, self.net_charge,
                                     structure.GASES)
         except structure.StructureError:
-            imp = structure.convert(self.structure, self.charges, self.net_charge, gases)
+            imp = structure.convert(self.structure, self.charges, self.net_charge,
+                                    (structure.MMFF94,) if exp6 else gases)
         out = self.run_path(out_dir)
         try:
             if same_ion(ion.Ion.read(out), imp.ion):
@@ -172,17 +187,18 @@ class Input:
         return structure.write(imp, out, overwrite=True)
 
 
-def _read_mfj(path: Path) -> Mfj:
-    """A ``.mfj`` as a run takes it: refused in MobCal-MPI's nine-column layout."""
+def _read_mfj(path: Path) -> tuple[Mfj, str]:
+    """A ``.mfj`` as a run takes it, refused in MobCal-MPI's nine-column layout, and its text."""
     text = path.read_text(encoding="latin-1")
     if mobcalmpi.detect(text):
         raise MfjError("the nine-column layout of MobCal-MPI, which the 2012 program would "
                        "misread; `ccs-ion import` it into an ion file and add that")
-    return Mfj.parse(text)
+    return Mfj.parse(text), text
 
 
 class _Signals(QObject):
-    read = Signal(str, object, str)  # path, Ion, Mfj or Structure (None on error), error
+    # path; Ion, Mfj or Structure (None on error); error; what stops it under an exp-6 table
+    read = Signal(str, object, str, str)
 
 
 class _Read(QRunnable):
@@ -193,16 +209,16 @@ class _Read(QRunnable):
     def run(self) -> None:
         try:
             if self.kind == "ion":
-                got = ion.Ion.read(self.path)
+                got = asked = ion.Ion.read(self.path)
             elif self.kind == "mfj":
-                got = _read_mfj(self.path)
+                got, asked = _read_mfj(self.path)
             else:
-                got = structure.read(self.path)
-            self.signals.read.emit(str(self.path), got, "")
+                got = asked = structure.read(self.path)
+            self.signals.read.emit(str(self.path), got, "", exp6.problem(asked))
         except (OSError, MfjError, ion.IonError, structure.StructureError) as e:
-            self.signals.read.emit(str(self.path), None, str(e))
+            self.signals.read.emit(str(self.path), None, str(e), "")
         except Exception as e:  # cclib on a file it does not expect: shown, not lost
-            self.signals.read.emit(str(self.path), None, f"{type(e).__name__}: {e}")
+            self.signals.read.emit(str(self.path), None, f"{type(e).__name__}: {e}", "")
 
 
 class InputsPanel(QWidget):
@@ -214,6 +230,7 @@ class InputsPanel(QWidget):
         self.items: list[Input] = []
         self.start_dir = ""
         self.gas = ""
+        self.exp6 = False
         self._pool = pool or QThreadPool.globalInstance()
         self._signals = _Signals()
         self._signals.read.connect(self._on_read)
@@ -286,10 +303,11 @@ class InputsPanel(QWidget):
         self._redraw()
         self.changed.emit()
 
-    def _on_read(self, path: str, got: object, error: str) -> None:
+    def _on_read(self, path: str, got: object, error: str, exp6_problem: str) -> None:
         item = next((i for i in self.items if str(i.path) == path), None)
         if item is None:  # removed while it was read
             return
+        item.exp6_problem = exp6_problem
         if got is None:
             item.state, item.error = "error", error
         elif isinstance(got, ion.Ion):
@@ -314,13 +332,17 @@ class InputsPanel(QWidget):
         return any(i.state == "reading" for i in self.items)
 
     def problems(self) -> list[str]:
-        return [p for p in (i.problem(self.gas) for i in self.items) if p]
+        return [p for p in (self.problem(i) for i in self.items) if p]
 
-    def set_gas(self, gas: str) -> None:
+    def problem(self, item: Input) -> str:
+        """What stops an input from running in the batch the form describes, or empty."""
+        return item.problem(self.gas, self.exp6)
+
+    def set_gas(self, gas: str, exp6: bool = False) -> None:
         """Give the panel the batch's gas, which a four-column ``.mfj`` is refused in when it is
-        nitrogen, and redraw the rows."""
-        if gas != self.gas:
-            self.gas = gas
+        nitrogen, and whether its table is an exp-6 one, and redraw the rows."""
+        if (gas, exp6) != (self.gas, self.exp6):
+            self.gas, self.exp6 = gas, exp6
             self._redraw()
 
     def sizes(self, out_dir: Path) -> dict:
@@ -346,7 +368,7 @@ class InputsPanel(QWidget):
             self.table.setItem(r, 4, None)
             if item.kind in RUN_AS_IS and item.charge_mode is not None:
                 words, words_tip, net, net_tip = mfj_charge_cells(item.charge_mode,
-                                                                  item.charge_sums)
+                                                                  item.charge_sums, self.exp6)
                 for c, (text, tooltip) in ((3, (words, words_tip)), (4, (net, net_tip))):
                     cell = QTableWidgetItem(text)
                     cell.setToolTip(tip(tooltip))
@@ -358,10 +380,10 @@ class InputsPanel(QWidget):
                 self.table.setCellWidget(r, 4, self._net_charge_widget(item))
             warned = " ".join(item.structure.warnings) if item.structure else ""
             status = {"reading": "reading…", "error": item.error}.get(item.state, "") \
-                or item.problem(self.gas).split(": ", 1)[-1] \
+                or self.problem(item).split(": ", 1)[-1] \
                 or ("ready (untested version)" if warned else "ready")
             cell = QTableWidgetItem(status)
-            cell.setToolTip(item.error or item.problem(self.gas) or warned)
+            cell.setToolTip(item.error or self.problem(item) or warned)
             self.table.setItem(r, 5, cell)
 
     def _charges_widget(self, item: Input) -> QWidget | None:
@@ -378,7 +400,7 @@ class InputsPanel(QWidget):
         def chosen(i: int) -> None:
             item.charges = combo.itemData(i) if i >= 0 else None
             self.table.item(self.items.index(item), 5).setText(
-                item.problem(self.gas).split(": ", 1)[-1] or "ready")
+                self.problem(item).split(": ", 1)[-1] or "ready")
             self.changed.emit()
         combo.currentIndexChanged.connect(chosen)
         return combo
@@ -401,7 +423,7 @@ class InputsPanel(QWidget):
         def given(v: int) -> None:
             item.net_charge = None if v == -100 else v
             self.table.item(self.items.index(item), 5).setText(
-                item.problem(self.gas).split(": ", 1)[-1] or "ready")
+                self.problem(item).split(": ", 1)[-1] or "ready")
             self.changed.emit()
         spin.valueChanged.connect(given)
         spin.setAlignment(Qt.AlignmentFlag.AlignRight)

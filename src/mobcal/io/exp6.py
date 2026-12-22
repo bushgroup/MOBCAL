@@ -31,6 +31,11 @@ Coordinates, charges and values given are written as their shortest round-trip l
 looked up is the table's token, verbatim. The file ``filled`` gives therefore writes ``1.05``
 where the unfilled one writes ``1.050``, the same double.
 
+``staged`` is what a run stages from an ion file: this layout under an exp-6 table, the 2012
+layout under an element table. ``read_mfj`` reads a ``.mfj`` given to an exp-6 run itself,
+which stages it byte for byte, and refuses one the run could not use. ``problem`` says in one
+sentence why an input cannot run under an exp-6 table, for the window.
+
     from mobcal.io import exp6, ion
     exp6.write(ion.Ion.read("choline.ion.json"), "choline.mfj")
 """
@@ -45,6 +50,9 @@ from pathlib import Path
 from mobcal import mmff94
 from mobcal.io import ion
 from mobcal.io.ion import Ion, IonError
+from mobcal.io.mfj import Mfj, MfjError, mmff94_columns
+from mobcal.io.structure import Structure
+from mobcal.parameters import tables
 
 TYPES = "mmff94_types"
 VDW = ("mmff94_alpha", "mmff94_n", "mmff94_a", "mmff94_g")
@@ -167,6 +175,45 @@ def text(i: Ion) -> str:
             lines.append(" ".join([*(f"{float(v)!r:>22}" for v in xyz), f"{mass:>8}",
                                    f"{float(q)!r:>22}", *(f"{v:>6}" for v in vdw)]))
     return "\n".join(lines) + "\n"
+
+
+def staged(i: Ion, table: tables.Table) -> str:
+    """The ``.mfj`` a run on ``table`` reads, written from an ion file. Raises IonError."""
+    return text(i) if tables.is_exp6(table) else i.mfj(table).text()
+
+
+def read_mfj(source: str) -> Mfj:
+    """A ``.mfj``'s text as an exp-6 run takes it: nine numbers on every atom line, the mass and
+    the four parameters positive. Raises MfjError."""
+    m = Mfj.parse(source)
+    given = mmff94_columns(source, m)
+    if given is None:
+        raise MfjError(f"its atom lines carry no mass and MMFF94 parameters; {ROUTES}")
+    for a, values in enumerate(given, 1):
+        for name, v in zip(COLUMNS, values, strict=True):
+            if not (math.isfinite(v) and v > 0):
+                raise MfjError(f"atom {a}: {_FIELD[name]} is {v:g}, and an exp-6 calculation "
+                               "needs a positive value on every atom")
+    return m
+
+
+def problem(source: Ion | Structure | str) -> str:
+    """Why an ion file, a structure to import, or a ``.mfj``'s text cannot run under an exp-6
+    table, or empty."""
+    try:
+        if isinstance(source, str):
+            read_mfj(source)
+        elif isinstance(source, Ion):
+            text(source)
+        elif source.mmff94_types is None:
+            return ROUTES
+        else:
+            lookup(Ion(source.path.stem, None, "angstrom", 1.0, "none", source.symbols,
+                       (ion.Conformer(source.coordinates),), {},
+                       per_atom={TYPES: source.mmff94_types}))
+    except (IonError, MfjError) as e:
+        return str(e)
+    return ""
 
 
 def write(i: Ion, path: Path | str) -> Path:

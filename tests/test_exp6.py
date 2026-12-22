@@ -79,7 +79,7 @@ WORKERS = 4
 def test_both_files_are_pinned_and_verify():
     assert sorted(exp6.SHA256) == sorted(exp6.FILES.values())
     assert exp6.verify() == []
-    assert not set(exp6.SHA256) & set(parameters.SHA256)  # a second kind, not a named set
+    assert not set(exp6.SHA256) & set(parameters.SHA256)  # a second kind of table
     for gas in fortran.GASES:
         ps = exp6.shipped(gas)
         assert ps.shipped and ps.sha256 == exp6.SHA256[exp6.FILES[gas]] and ps.gas == gas
@@ -314,7 +314,7 @@ def _binary(pool, gas: str, gfortran, tmp_path_factory) -> Path:
 
 def _stage(d: Path, gas: str, text: str, *, seed: int = gate.SEED_2018, split=None,
            generator: str = "ranlux", table=None, **values) -> None:
-    """A run directory made by hand, since no command renders an exp-6 table into one: the
+    """A run directory made by hand, apart from the driver (``test_2018_methods``): the
     input, the run file, the table and the settings."""
     d.mkdir(parents=True, exist_ok=True)
     (d / INPUT).write_text(text, encoding="ascii", newline="\n")

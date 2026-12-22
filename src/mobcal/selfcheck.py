@@ -5,7 +5,7 @@ back on, and run the same way from a source checkout. Each stage prints one time
 failure names the stage that failed:
 
     version     the package version, and whether this is an installed copy or a checkout
-    parameters  the element tables (``mobcal.parameters``) and the five shipped methods
+    parameters  the element tables (``mobcal.parameters``) and the seven shipped methods
                 (``mobcal.methods``) are the files pinned by their SHA-256, and each loads
                 and passes the checks a run puts it through
     binaries   both binaries are in ``fortran.binary_dir()``, are the files recorded in its

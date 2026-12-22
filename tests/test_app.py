@@ -57,10 +57,12 @@ from mobcal.app import inputs, theme, tip  # noqa: E402
 from mobcal.app import window as win  # noqa: E402
 from mobcal.app.store import Store  # noqa: E402
 from mobcal.app.window import MainWindow  # noqa: E402
-from mobcal.io import ion  # noqa: E402
+from mobcal.io import exp6, ion  # noqa: E402
 from mobcal.io.ion import Ion  # noqa: E402
 from mobcal.io.mfj import Atom, Mfj  # noqa: E402
 from mobcal.run import Job  # noqa: E402
+
+CHOLINE_2018 = Path(__file__).resolve().parent / "data" / "ion" / "choline_2018.mfj"
 
 FAKE = Path(__file__).resolve().parent / "fake_mobcal.py"
 CHOLINE = fortran.FORTRAN_DIR / "Choline.mfj"
@@ -144,13 +146,61 @@ def test_the_gas_is_a_field_of_the_method(window):
     w.gas_combo.setCurrentIndex(w.gas_combo.findData("n2"))
     assert w.method_combo.currentText() == "MOBCAL 2012 (N2)"
     assert [w.table_combo.itemData(i) for i in range(w.table_combo.count())] == \
-        ["2012", win.OTHER_TABLE]
+        ["2012", "2018", win.OTHER_TABLE]
     w.apply_method("2000-he")
     w.gas_combo.setCurrentIndex(w.gas_combo.findData("n2"))
     assert w.table_value() == "2012"  # nitrogen has no 2000 table
     assert w.method_combo.currentText() == "Custom (from MOBCAL 2000 (He))"
     w.apply_method("2012-philox-n2")
     assert w.gas == "n2" and w.method_combo.currentText() == "MOBCAL 2012 with Philox (N2)"
+
+
+def test_an_exp6_method_needs_the_mmff94_parameters_of_every_atom(qtbot, window, tmp_path):
+    """The row and the estimate say what the ion lacks and how to give it, the batch cannot be
+    added, and another method takes the ion again; a file that carries them is taken."""
+    w = window
+    add(qtbot, w, CHOLINE)
+    assert w.add_batch_button.isEnabled()
+    w.apply_method("2018-n2")
+    assert w.exp6 and w.table_value() == "2018" and w.counts["imp"].value() == 50
+    status = w.inputs.table.item(0, 5)
+    assert status.text().startswith("its atom lines carry no mass and MMFF94 parameters")
+    assert exp6.ROUTES in status.toolTip() and exp6.ROUTES in w.estimate_label.text()
+    assert not w.add_batch_button.isEnabled()
+    w.apply_method("2012-n2")
+    assert not w.exp6 and w.inputs.table.item(0, 5).text() == "ready"
+    assert w.add_batch_button.isEnabled()
+    w.inputs.clear()
+    add(qtbot, w, CHOLINE_2018)
+    for key in ("2018-he", "2018-n2"):
+        w.apply_method(key)
+        assert w.inputs.table.item(0, 5).text() == "ready"
+        assert w.add_batch_button.isEnabled()
+        assert w.estimate_label.text().startswith(methods.TITLES[key])
+
+
+def test_an_import_under_an_exp6_method_needs_types_and_takes_their_elements(
+        qtbot, window, tmp_path):
+    """An ORCA output gives no types and is refused; a Tinker .xyz gives them, and chlorine,
+    which no element table holds, is taken by its type."""
+    w = window
+    w.apply_method("2018-he")
+    add(qtbot, w, ORCA / "choline_sp" / "choline_sp.out")
+    assert exp6.ROUTES in w.inputs.table.item(0, 5).toolTip()
+    w.inputs.clear()
+    tk = tmp_path / "hcl.xyz"
+    tk.write_text("2 hydrogen and chlorine\n1 Cl 0.0 0.0 0.0 57 2\n2 H 1.7 0.0 0.0 23 1\n",
+                  encoding="utf-8", newline="\n")
+    add(qtbot, w, tk)
+    item = w.inputs.items[0]
+    assert item.state == "ready" and not item.exp6_problem, (item.error, item.exp6_problem)
+    item.charges, item.net_charge = "uniform", 1
+    assert not w.inputs.problems()
+    out = item.write(tmp_path / "out", ("he",), exp6=True)
+    i = ion.Ion.read(out)
+    assert i.symbols == ("Cl", "H") and "elements" not in i.import_record
+    with pytest.raises(win.StructureError, match="Cl .* is not in the He element table"):
+        item.write(tmp_path / "out2", ("he",))
 
 
 def test_the_form_makes_the_batch_the_command_line_makes(window, tmp_path):
@@ -291,7 +341,7 @@ def test_a_remembered_method_file_gone_or_changed_is_dropped_with_a_message(
     w.store.methods = [*w.store.methods, (str(keyed), methods._sha256(keyed))]
     w2 = MainWindow(w.store, launcher=launcher, cpus=8)
     qtbot.addWidget(w2)
-    assert combo_items(w2.method_combo)[5:] == ["Kept"]
+    assert combo_items(w2.method_combo)[len(methods.METHODS):] == ["Kept"]
     assert [ref for ref, _ in w2.store.methods] == [str(kept.resolve())]
     shown = []
     monkeypatch.setattr(QMessageBox, "information", lambda _, title, text: shown.append(text))
@@ -311,7 +361,7 @@ def test_a_methods_description_is_its_tooltip_in_the_list(window, tmp_path):
     w = window
     tips = [w.method_combo.itemData(i, Qt.ItemDataRole.ToolTipRole)
             for i in range(w.method_combo.count())]
-    assert tips[:5] == [m.description for m in methods.METHODS.values()] and all(tips[:5])
+    assert tips == [m.description for m in methods.METHODS.values()] and all(tips)
     said = methods.save(tmp_path / "said", "Said", "he", "2012", "ranlux",
                         win.settings.DEFAULTS, description="Helium, with a note.")
     plain = methods.save(tmp_path / "plain", "Plain", "he", "2012", "ranlux",
@@ -1132,6 +1182,10 @@ def test_the_mfj_cells_follow_line_five():
     assert inputs.mfj_charge_cells("none", ())[::2] == ("none", "0")
     assert "1.234568" in inputs.mfj_charge_cells("calc", (1.2345678,))[3]
     assert "by set" not in inputs.mfj_charge_cells("calc", (1.0, 1.005))[3]
+    # under an exp-6 table both programs divide the sum of the column
+    words = inputs.mfj_charge_cells("equal", (2.0,), exp6=True)
+    assert words[::2] == ("uniform", "+2") and words[1] == inputs.EQUAL_EXP6
+    assert inputs.mfj_charge_cells("calc", (1.0,), exp6=True)[::2] == ("from file", "+1")
     assert "by set: 1.000000, 2.000000" in inputs.mfj_charge_cells("calc", (1.0, 2.0))[3]
     assert "−2.000000" in inputs.mfj_charge_cells("calc", (-2.0,))[3]
 

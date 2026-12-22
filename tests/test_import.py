@@ -567,8 +567,18 @@ def test_an_element_a_table_lacks_is_refused_naming_the_gas(tmp_path):
     with pytest.raises(StructureError, match="Br \\(1 atom\\) is not in the He element table"):
         structure.convert(br, "uniform", net_charge=1)
     with pytest.raises(StructureError, match="Br \\(1 atom\\) is not in the N2 element table, "
-                                             "which holds H, C, N, O, F, Na, Si, P, S, Fe$"):
+                                             "which holds H, C, N, O, F, Na, Si, P, S, Fe; the "
+                                             "exp-6 methods take it by its MMFF94 type, and "
+                                             "`ccs-ion import --mmff94` checks for one$"):
         structure.convert(br, "uniform", net_charge=1, gases=("n2",))
+    # its MMFF94 type is what an exp-6 method needs of it, and the record names no table of keys
+    taken = structure.convert(br, "uniform", net_charge=1, gases=(structure.MMFF94,))
+    assert taken.ion.symbols == ("Br", "H") and "elements" not in taken.record
+    ph2 = structure.convert(s, "uniform", net_charge=1, gases=(structure.MMFF94,))
+    assert ph2.ion.symbols == ("P", "H", "H")
+    b = structure.read(xyz(tmp_path, ["B 0 0 0", "H 1.4 0 0"], "bh.xyz"))
+    with pytest.raises(StructureError, match="B \\(1 atom\\) has no type in the MMFF94 tables"):
+        structure.convert(b, "uniform", net_charge=1, gases=(structure.MMFF94,))
 
 
 def test_keys_are_the_tables_keys():

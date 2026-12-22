@@ -35,6 +35,15 @@ input between 100 and 1,000 atoms is costed 1.7 to 2.3 times its prologue and 1.
 times its trajectories, and the 1,236-atom ion predicted from the other two is 33 % high in
 the prologue. ``COSTS``' comment gives every point's error (lab record, task 52).
 
+The exp-6 potential has points of its own, under ``he-exp6`` and ``n2-exp6`` (``model_of``): an
+exponential per atom and no projection pass, so a trajectory costs 2.2 to 3.2 times a 12-6 one and
+helium's prologue does not follow ``inum``. They rest on choline, fluoxetine H+ (41 atoms) and the
+433-atom protein ion, and follow the last above 41 atoms: a singly charged carbon globule of 100
+or 300 atoms is costed 1.45 and 2.4 times its prologue and 1.2 and 1.6 times its trajectories in
+nitrogen, and within 11 % of its trajectories in helium. Nothing above 433 atoms is measured but
+a 1,000-atom globule in helium, whose trajectories the end slope gives within 1 % (lab record,
+task 87).
+
 A machine slower or faster than that workstation scales every number, which is why the estimate
 is printed as "about". With fewer runs at once than cores a trajectory costs less (11 to 30 %
 between a quarter and every core busy on an earlier 40-core workstation), and with every
@@ -87,19 +96,28 @@ from mobcal.settings import DEFAULTS, Settings
 # +33 / -3 %. Out of sample: the 2000 release's 104-atom example -21 / +21 % in helium and
 # +83 / +41 % in nitrogen; the 1,000-atom globule +10 / +19 % and +129 / +65 %; the 10,000-atom
 # helium globule +36 / +53 %, past the last point.
+# The exp-6 points: 2026-12-22, the same protocol and load in one batch, two copies of each run,
+# minimum wall, under the methods 2018-he and 2018-n2, on the Balanced power plan. The 12-6 choline
+# runs in the same batch gave 1.86 s and 4.32e-4 s in helium, 5.12 s and 1.05e-2 s in nitrogen.
 COSTS: dict[str, tuple[tuple[int, float, float], ...]] = {
     "he": ((21, 1.81, 4.17e-4), (30, 2.65, 5.54e-4), (100, 7.68, 1.81e-3),
            (300, 23.2, 5.76e-3), (433, 36.3, 8.82e-3), (1236, 106.0, 3.21e-2),
            (5220, 552.0, 0.174)),
     "n2": ((21, 6.80, 1.01e-2), (433, 359.0, 0.351), (1236, 1070.0, 1.24)),
+    "he-exp6": ((21, 0.99, 1.25e-3), (41, 1.84, 2.11e-3), (433, 28.5, 2.78e-2)),
+    "n2-exp6": ((21, 14.2, 2.22e-2), (41, 28.7, 4.01e-2), (433, 823.0, 0.802)),
 }
 # (atoms, the slowest velocity point's block over the mean block). Measured 2026-11-11 and -12
 # from the block files of one split run per ion at 36 processes, 2/40/1000, on the same machine
 # (lab record, task 52; choline in helium the mean of four runs, 1.66 to 2.06).
+# The exp-6 ones from one run each divided among 4 processes, imp 100 to 1,000 (task 87).
 SLOWEST: dict[str, tuple[tuple[int, float], ...]] = {
     "he": ((21, 1.827), (433, 2.419), (1236, 2.366), (5220, 2.9)),
     "n2": ((21, 3.615), (433, 4.475), (1236, 4.32)),
+    "he-exp6": ((21, 2.091), (433, 2.834)),
+    "n2-exp6": ((21, 3.587), (433, 4.512)),
 }
+EXP6 = "-exp6"  # after the gas, the points of the exp-6 potential
 PROJECTION_SHARE = 0.73  # of the helium prologue that scales with inum: 0.59 to 0.84 measured
 MAX_SPLIT = 40  # past this the shares are under ten blocks and the doubled prologue dominates
 MIN_GAIN = 0.8  # split only when the split wall is at most this fraction of the serial wall
@@ -111,6 +129,7 @@ PROLOGUE_WORK = {
     "he": "reading the ion and the projection pass",
     "n2": "mostly the search for the largest impact parameter at each velocity",
 }
+PROLOGUE_WORK |= {g + EXP6: PROLOGUE_WORK["n2"] for g in ("he", "n2")}  # no projection pass
 
 IN_ORDER, BALANCED, THROUGHPUT = "in-order", "balanced", "throughput"
 MODES = (IN_ORDER, BALANCED, THROUGHPUT)
@@ -159,13 +178,21 @@ class Cost:
         return self.trajectories / self.floor if self.floor else math.inf
 
 
+def model_of(gas: str, exp6: bool) -> str:
+    """The key of a gas's points under a potential: ``he``, or ``he-exp6``."""
+    return gas + EXP6 if exp6 else gas
+
+
 def slowest(gas: str, atoms: int) -> float:
-    """The slowest velocity point's block over the mean block (``SLOWEST``)."""
+    """The slowest velocity point's block over the mean block (``SLOWEST``); ``gas`` a gas or
+    a ``model_of`` one."""
     pts = SLOWEST[gas] if gas in SLOWEST else SLOWEST["he"]
     return _interp([(float(a), k) for a, k in pts], atoms)
 
 
-def cost(atoms: int, sets: int, gas: str, settings: Settings = DEFAULTS) -> Cost:
+def cost(atoms: int, sets: int, gas: str, settings: Settings = DEFAULTS,
+         exp6: bool = False) -> Cost:
+    gas = model_of(gas, exp6)
     prologue = _curve(gas, 1, atoms)
     if gas == "he":
         prologue *= (1 - PROJECTION_SHARE) + PROJECTION_SHARE * settings.inum / DEFAULTS.inum
@@ -184,7 +211,7 @@ def job_cost(job: Job, sizes: dict | None = None) -> Cost | None:
         except (OSError, MfjError, IonError):
             sizes[job.input] = None
     size = sizes[job.input]
-    return None if size is None else cost(*size, job.gas, job.settings)
+    return None if size is None else cost(*size, job.gas, job.settings, job.exp6)
 
 
 @dataclass(frozen=True)
@@ -196,7 +223,7 @@ class Plan:
     seconds: float  # the batch's estimated wall
     prologue: float  # the longest per-process prologue in the batch
     mode: str | None = None  # the mode that chose the allocation; None when set by hand
-    prologue_gas: str = "he"  # the gas of the job with that longest prologue
+    prologue_gas: str = "he"  # the gas, as model_of has it, of the job with that prologue
 
     @property
     def processes(self) -> int:
@@ -223,8 +250,9 @@ def plan(jobs: Sequence[Job], workers: int, cpus: int | None = None,
     costs = [job_cost(j, sizes) for j in jobs]
     walls = tuple(None if c is None else c.wall(j.split) for j, c in zip(jobs, costs, strict=True))
     seconds = _makespan([w or 0.0 for w in walls], workers)
-    prologue, gas = max(((c.prologue, j.gas) for j, c in zip(jobs, costs, strict=True)
-                         if c is not None), default=(0.0, "he"))
+    prologue, gas = max(((c.prologue, model_of(j.gas, j.exp6))
+                         for j, c in zip(jobs, costs, strict=True) if c is not None),
+                        default=(0.0, "he"))
     return Plan(tuple(jobs), workers, cpus or cores(), walls, seconds, prologue,
                 prologue_gas=gas)
 

@@ -11,7 +11,7 @@
 - [`mobcal clean`](#mobcal-clean): Remove the files the processes of finished divided runs left, as a run does itself when it succeeds.
 - [`mobcal gui`](#mobcal-gui): Open the window.
 - [`mobcal methods-text`](#mobcal-methods-text): Print the methods paragraph for runs.
-- [`mobcal render-parameters`](#mobcal-render-parameters): Write the element table and the settings the program reads into a directory, for running the program there by hand.
+- [`mobcal render-parameters`](#mobcal-render-parameters): Write the table and the settings the program reads into a directory, for running the program there by hand.
 - [`ccs-ion import`](#ccs-ion-import): Write an ion file from an ORCA output, a Gaussian output, or an .xyz file, with the charges you name, or from a .mfj, with its own.
 - [`ccs-ion export`](#ccs-ion-export): Write the .mfj the 2012 program reads from an ion file.
 - [`ccs-result unpack`](#ccs-result-unpack): Write the ion and method of a result file back as files, to run the calculation again.
@@ -61,14 +61,14 @@ usage: mobcal run [-h] [--method KEY|PATH] [--seeds N[,N...]] [--rng {philox,ran
 ```
 
 - `INPUT`: The ions to run, one calculation for each input and seed. Paths to .mfj or .ion.json files, or globs.
-- `--method KEY|PATH`: A preset of the gas, the element table, the random number generator, and the six run settings. The methods are 2012-he, the calculation of the 2012 release in helium, its element table and settings under RANLUX; 2012-n2, the same in nitrogen; 2012-philox-he, the 2012 helium table and settings under Philox4x32-10; 2012-philox-n2, the same in nitrogen; 2000-he, the calculation of the 2000 helium release, its table at 298 K and 25 trajectories per block under RANLUX; or the path of a method file. A table, generator, or setting given beside it overrides it, and the run records custom, or the shipped method the values make. Default: 2012-philox-he.
+- `--method KEY|PATH`: A preset of the gas, the element table, the random number generator, and the six run settings. The methods are 2012-he, the calculation of the 2012 release in helium, its element table and settings under RANLUX; 2012-n2, the same in nitrogen; 2012-philox-he, the 2012 helium table and settings under Philox4x32-10; 2012-philox-n2, the same in nitrogen; 2000-he, the calculation of the 2000 helium release, its table at 298 K and 25 trajectories per block under RANLUX; 2018-he, the calculation of the MMFF94/exp-6 helium program of 2017, its potential and scale factors at 298 K and 100 trajectories per block under RANLUX, for an ion that carries the MMFF94 parameters or types of its atoms; 2018-n2, that of the nitrogen program of 2018, at 298 K and 50 trajectories per block; or the path of a method file. A table, generator, or setting given beside it overrides it, and the run records custom, or the shipped method the values make. Default: 2012-philox-he.
 - `--seeds N[,N...]`: One run of each ion for every seed; the 2012 seed is 5013489. A method file may carry a seed of its own. A list of integers separated by commas, which wins over the seed of the method. Default: the seed of the method, 5013489 under a method without one.
 - `--rng {philox,ranlux}`: The random number generator: Philox4x32-10, or RANLUX, the 2012 generator, which reproduces the 2012 outputs at the 2012 seed. Default: that of the method, philox under 2012-philox-he.
 - `--workers N`: How many runs are in flight at once. Default: the number of cores divided by the processes per run, or under `--split` auto, the number it chooses.
 - `--split W|auto`: How many processes each calculation is divided among. A divided run gives the serial result exactly. W processes, or auto, which chooses the runs in flight and the processes per run from the run count, the cores, and the ion sizes, in the mode chosen, dividing a run among at most 40 processes, no more than its slowest block of trajectories lets it use, and only when that saves at least 20 % of its time. Default: 1, one process per calculation.
 - `--mode {in-order,balanced,throughput}`: How a batch of more runs than fit at once uses the cores. Finish in order runs one at a time, divided among every core it can use, so runs complete one after another and a pause waits for the run in flight. Balanced runs as many at once as keeps each divided run at least 70 % efficient (its time as one process, over the processes times its divided time): on a 40-core workstation, two choline runs at once in helium and one in nitrogen, and on 8 cores one at a time. Most throughput runs one process per run when there are at least as many runs as cores, which finishes the batch soonest and no run before the first wave ends. The counts are physical cores, not the logical processors hyperthreading doubles, which add a quarter to a third more throughput and make every run take about half as long again. in-order, balanced, or throughput; given alone, it implies `--split` auto, and beside `--split` W it is refused. Default: balanced.
 - `--dealing {static,claimed}`: How a divided calculation shares its blocks of trajectories among its processes. Static gives each process a fixed share. Claimed lets each process take the next block no other has taken, so the processes finish together and one slowed by other work does not set how long the run takes. The result is the same either way. static or claimed. Default: claimed.
-- `--parameters PATH|NAME`: The element table, which gives each atom of the ion its mass and its Lennard-Jones and hard-sphere parameters in the gas: a table the package ships, or a TOML file written for one gas. A path to a table for the gas of the method, or a shipped table by name: 2012 (He, N2), 2000 (He). Default: that of the method, 2012 under 2012-philox-he.
+- `--parameters PATH|NAME`: The element table, which gives each atom of the ion its mass and its Lennard-Jones and hard-sphere parameters in the gas: a table the package ships, or a TOML file written for one gas. The table 2018 holds instead the constants of the exp-6 potential, under which the mass and the MMFF94 parameters of each atom come from the input. A path to a table for the gas of the method, or a shipped table by name: 2012 (He, N2), 2000 (He), 2018 (He, N2). Default: that of the method, 2012 under 2012-philox-he.
 - `--out DIR`: The results folder of a study: each batch adds its run directories here, and summary.csv and summary.json are rewritten to cover every run it holds. Default: runs/.
 - `--skip-done`: Leave out the runs the results folder already holds complete.
 - `--scratch {delete,zip,keep}`: What a divided run that succeeds keeps of the files its processes wrote. Delete removes the folder of each process, the claim files, and the block files, after writing what only those folders held into the record.json of the run. Zip does the same but packs the block files into blocks.zip, which unpacked into the run directory lets the program redo the combining step there. Keep leaves every file. A run that fails or is stopped keeps every file whatever this says. delete, zip, or keep. Default: delete.
@@ -82,7 +82,7 @@ The temperature and the five sampling counts the 2012 programs compiled in. With
 - `--imp N`: Trajectories per block of the trajectory method, one block for each velocity point in each cycle.
 - `--itn N`: Cycles of the trajectory method, each an independent estimate of the collision integral, whose standard deviation the output reports.
 - `--inp N`: Velocity points of the trajectory-method integration over the relative velocity.
-- `--inum N`: Trajectories of the projection-approximation and exact hard-sphere pass, which the helium program alone makes.
+- `--inum N`: Trajectories of the projection-approximation and exact hard-sphere pass, which the helium program alone makes, and not under the exp-6 potential.
 - `--inor N`: The most reflections followed per trajectory of the exact hard-sphere pass.
 
 ## mobcal clean
@@ -119,7 +119,7 @@ usage: mobcal methods-text [-h] PATH [PATH ...]
 
 ## mobcal render-parameters
 
-Write the element table and the settings the program reads into a directory, for running the program there by hand.
+Write the table and the settings the program reads into a directory, for running the program there by hand.
 
 ```
 usage: mobcal render-parameters [-h] [--method KEY|PATH] [--parameters PATH|NAME]
@@ -129,7 +129,7 @@ usage: mobcal render-parameters [-h] [--method KEY|PATH] [--parameters PATH|NAME
 - `GAS`: The gas whose table is written: he or n2.
 - `DIR`: Where to write parameters.tab and settings.tab. Default: the current directory.
 - `--method KEY|PATH`: Write the table and settings of this method, a shipped method by its key or a method file by its path; it must be a method for the gas. Default: the default table for the gas and the 2012 settings.
-- `--parameters PATH|NAME`: Write this TOML file, or this shipped table by name (2012 (He, N2), 2000 (He)), instead of the table of the method or the default table for the gas.
+- `--parameters PATH|NAME`: Write this TOML file, or this shipped table by name (2012 (He, N2), 2000 (He), 2018 (He, N2)), instead of the table of the method or the default table for the gas.
 
 ## ccs-ion import
 
@@ -137,7 +137,7 @@ Write an ion file from an ORCA output, a Gaussian output, or an .xyz file, with 
 
 ```
 usage: ccs-ion import [-h] [--charges KEY] [--net-charge Q] [--gas {he,n2,both}]
-                      [-o OUT.ion.json] [--force]
+                      [--mmff94] [-o OUT.ion.json] [--force]
                       SOURCE
 ```
 
@@ -145,6 +145,7 @@ usage: ccs-ion import [-h] [--charges KEY] [--net-charge Q] [--gas {he,n2,both}]
 - `--charges KEY`: Which atomic charges the imported ion carries: a set the file holds, such as CHELPG or Mulliken, or uniform, the net charge spread evenly over the atoms. The keys are mulliken, lowdin, chelpg, and hirshfeld for the blocks of an ORCA output; mulliken, hirshfeld, cm5, natural, mk, and chelpg for those of a Gaussian output; column for the fifth column of an .xyz file; key for the .key beside a Tinker .xyz; and uniform. Without it, the import lists what the file holds.
 - `--net-charge Q`: The net charge of the ion, in elementary charges. An .xyz file needs it; for an output it must agree with the charge the output was computed at.
 - `--gas {he,n2,both}`: Whose element table the atoms must be in. Default: both.
+- `--mmff94`: Check that each element has an MMFF94 type, which the methods 2018-he and 2018-n2 need, instead of a row in the element table of a gas. Chlorine, bromine, and iodine have types and no row.
 - `-o OUT.ion.json, --out OUT.ion.json`: The ion file to write. Default: SOURCE-STEM_KEY.ion.json in the current directory, or SOURCE-STEM.ion.json for a .mfj.
 - `--force`: Replace OUT.ion.json if it exists.
 
@@ -160,7 +161,7 @@ usage: ccs-ion export [-h] [--gas {he,n2,both}] [--parameters PATH|NAME] [-o OUT
 
 - `ION.ion.json`: The ion file.
 - `--gas {he,n2,both}`: Whose element table gives each element its key; with both, each element must be in both tables. Default: both.
-- `--parameters PATH|NAME`: This TOML file, or this shipped table by name (2012 (He, N2), 2000 (He)), instead of the default table for the gas.
+- `--parameters PATH|NAME`: This TOML file, or this shipped table by name (2012 (He, N2), 2000 (He), 2018 (He, N2)), instead of the default table for the gas. With 2018, the file has the nine columns the 2018 programs read: x, y, z, mass, charge, and the MMFF94 parameters alpha, N, A, and G, as the ion file gives them or looked up from its MMFF94 types.
 - `-o OUT.mfj, --out OUT.mfj`: The file to write. Default: ION.mfj beside the ion file.
 - `--force`: Replace OUT.mfj if it exists.
 

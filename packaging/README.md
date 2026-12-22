@@ -14,7 +14,7 @@ mobcal/
   ccs-result(.exe)    `ccs-result unpack`, the command of the result file
   mobcal-gui(.exe)    the window alone, without a console: the Start-menu shortcut's target
   _internal/          PyInstaller's runtime and the mobcal package, with the element tables
-                      in mobcal/parameters/, the MMFF94 tables in mobcal/mmff94/, the five shipped methods in mobcal/methods/,
+                      in mobcal/parameters/, the MMFF94 tables in mobcal/mmff94/, the seven shipped methods in mobcal/methods/,
                       the window's icon in mobcal/app/icons/, the user's guide (docs/*.md,
                       which Help, MOBCAL Help shows) in docs/,
                       cclib with numpy, scipy and periodictable for `ccs-ion import`, and
