@@ -297,3 +297,37 @@ c
       e=e/e6well
       return
       end
+c
+c     ***************************************************************
+c
+      subroutine exp6line(iatom)
+c
+c     Refuses an atom line that does not carry the nine numbers an
+c     exp-6 table needs, before FCOORD or NCOORD reads it. The line of
+c     a 2012 input carries four or five, and the list-directed read of
+c     nine would go on into the lines that follow and take coordinates
+c     for alpha, N, A and G. The line is read as text, nine numbers
+c     are read from the text, and the file is put back one record, so
+c     that the caller's read takes the same line and is the statement
+c     it would be without this routine. A line that ends before the
+c     ninth number, holds something that is not a number among the
+c     nine, or is not there at all stops the run with status 1.
+c
+      implicit double precision (a-h,m-z)
+      character*1024 line
+      dimension v(9)
+c
+      read(9,'(a)',end=10) line
+      read(line,*,iostat=ios) (v(i),i=1,9)
+      if(ios.ne.0) goto 10
+      backspace 9
+      return
+c
+   10 write(8,609) iatom
+      write(6,609) iatom
+  609 format(1x,'atom line',i7,' does not carry the nine numbers',
+     ?' an exp-6 table needs',/1x,'(x, y, z, mass, charge, alpha, N,',
+     ?' A, G)')
+      close (8)
+      stop 1
+      end

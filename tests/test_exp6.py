@@ -515,3 +515,46 @@ def test_equal_mode_gives_each_atom_the_summed_charge_over_the_atoms(pool, gfort
     assert equal == calc, "\n".join(difflib.unified_diff(calc, equal, "calc", "equal",
                                                          lineterm=""))
     assert out["equal"].cross_sections != out["unit"].cross_sections
+
+
+NINE = (" atom line{:7d} does not carry the nine numbers an exp-6 table needs",
+        " (x, y, z, mass, charge, alpha, N, A, G)")
+
+
+def _five(line: str) -> str:
+    return " ".join(line.split()[:5])
+
+
+def _short_lines() -> dict[str, tuple[str, int]]:
+    """Inputs an exp-6 table cannot be used with, and the atom line each is refused at."""
+    one = gate.CHOLINE_2018.read_text(encoding="ascii").splitlines()
+    two = (gate.MOBCAL_2018 / TWO_SETS[0]).read_text(encoding="ascii").splitlines()
+    n = int(one[2])
+    third = [*one[:8], _five(one[8]), *one[9:]]
+    word = [*one[:8], one[8].replace(one[8].split()[6], "N"), *one[9:]]
+    later = [*two[:7 + n + 4], _five(two[7 + n + 4]), *two[7 + n + 5:]]
+    return {"the 2012 input": (gate.CHOLINE.read_text(encoding="ascii"), 1),
+            "five numbers on the third line": ("\n".join(third) + "\n", 3),
+            "a word among the nine": ("\n".join(word) + "\n", 3),
+            "the last line missing": ("\n".join(one[:-1]) + "\n", n),
+            "five numbers in the second set": ("\n".join(later) + "\n", 5)}
+
+
+@pytest.mark.parametrize("gas", fortran.GASES)
+@pytest.mark.parametrize("case", _short_lines())
+def test_an_atom_line_without_nine_numbers_is_refused(pool, gfortran, tmp_path_factory,
+                                                      tmp_path, gas, case):
+    """An input in the 2012 layout, or any atom line short of nine numbers, stops the run
+    with status 1 and the line's number, in the first coordinate set before any trajectory and
+    in a later one when NCOORD reaches it; the list-directed read would otherwise go on into
+    the next line."""
+    text, atom = _short_lines()[case]
+    _stage(tmp_path, gas, text, **QUICK)
+    rc, out, console = _run(_binary(pool, gas, gfortran, tmp_path_factory), tmp_path)
+    last = [NINE[0].format(atom), NINE[1]]
+    assert rc == 1 and not out.ok, console[-2000:]
+    assert [s for s in out.lines if s.strip()][-2:] == last
+    assert [s.rstrip() for s in console.splitlines() if s.strip()][-3:-1] == last or \
+        [s.rstrip() for s in console.splitlines() if s.strip()][-2:] == last, console[-500:]
+    done = sum(1 for s in out.lines if "average TM cross section" in s)
+    assert done == (1 if case.endswith("second set") else 0)

@@ -614,6 +614,7 @@ c     the partial charge, and the atom's MMFF94 alpha, N, A and G,
 c     which EXP6PARM combines with those of the gas
 c
       if(ipot.eq.2) then
+      call exp6line(iatom)
       read(9,*) fx(iatom),fy(iatom),fz(iatom),
      ?xmass(iatom),pcharge(iatom),ealpha,en,ea,eg
       call exp6parm(ealpha,en,ea,eg,xn,eolj(iatom),rolj(iatom))
@@ -2770,6 +2771,7 @@ c     under an exp-6 table, the nine numbers of FCOORD; the charge is
 c     kept in calc mode only, as the fifth column is here otherwise
 c
       if(ipot.eq.2) then
+      call exp6line(iatom)
       read(9,*) fx(iatom),fy(iatom),fz(iatom),
      ?xmass(iatom),qread,ealpha,en,ea,eg
       if(dchar.eq.'calc') pcharge(iatom)=qread
