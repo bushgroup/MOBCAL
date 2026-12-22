@@ -475,3 +475,43 @@ def test_two_coordinate_sets_print_every_value_of_the_2017_program(pool, gfortra
     i = ref.index(zero[0], first)
     assert ref[i:i + 2] == zero and ref.count(zero[0]) == 1
     _whole_output("he", out, ref[:i] + ref[i + 2:])
+
+
+def _recharged(text: str, mode: str, charge) -> str:
+    """The input with its charge mode set and each atom's charge replaced by ``charge(q)``."""
+    lines = text.splitlines()
+    lines[4] = mode
+    for i in range(6, 6 + int(lines[2])):
+        f = lines[i].split()
+        f[4] = repr(charge(float(f[4])))
+        lines[i] = " ".join(f)
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize("gas", fortran.GASES)
+def test_equal_mode_gives_each_atom_the_summed_charge_over_the_atoms(pool, gfortran,
+                                                                     tmp_path_factory, tmp_path,
+                                                                     gas):
+    """Under an exp-6 table ``equal`` is the sum of the charges of the atom lines over the
+    number of atoms, as the programs of 2017 and 2018 have it, and not the 1/N of the 2012
+    helium program: choline with every charge doubled, a sum of 2, prints in ``equal`` mode
+    what a ``calc`` input carrying that quotient on every atom prints, and not what the same
+    input with a sum of 1 prints."""
+    text = gate.CHOLINE_2018.read_text(encoding="ascii")
+    n, total = int(text.splitlines()[2]), 0.0
+    for s in text.splitlines()[6:6 + n]:
+        total += 2 * float(s.split()[4])  # in the order and the arithmetic of FCOORD
+    assert abs(total - 2) < 1e-5
+    inputs = {"equal": _recharged(text, "equal", lambda q: 2 * q),
+              "calc": _recharged(text, "calc", lambda q: total / n),
+              "unit": _recharged(text, "equal", lambda q: q)}
+    binary = _binary(pool, gas, gfortran, tmp_path_factory)
+    out = {}
+    for name, body in inputs.items():
+        _stage(tmp_path / name, gas, body, **QUICK)
+        rc, out[name], console = _run(binary, tmp_path / name)
+        assert rc == 0 and out[name].ok, (name, console[-2000:])
+    equal, calc = ([s for s in out[k].lines if "charge" not in s] for k in ("equal", "calc"))
+    assert equal == calc, "\n".join(difflib.unified_diff(calc, equal, "calc", "equal",
+                                                         lineterm=""))
+    assert out["equal"].cross_sections != out["unit"].cross_sections

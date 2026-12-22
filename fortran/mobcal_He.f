@@ -651,6 +651,16 @@ c
  2011 pcharge(iatom)=1.d0/dfloat(inatom)
       endif
 c
+c     under an exp-6 table the uniform charge is the sum of the
+c     charges the atom lines carry over the number of atoms, as the
+c     program of 2017 has it, where the 2012 statement above gives
+c     one charge in all
+c
+      if(dchar.eq.'equal'.and.ipot.eq.2) then
+      do 2013 iatom=1,inatom
+ 2013 pcharge(iatom)=tcharge/dfloat(inatom)
+      endif
+c
       if(dchar.eq.'none') then
       do 2012 iatom=1,inatom
  2012 pcharge(iatom)=0.d0
