@@ -191,11 +191,16 @@ column without its declaration, is refused.
 | `mmff94_n`, `mmff94_a`, `mmff94_g` | top level | `1` | MMFF94 van der Waals parameters N, A, and G |
 | `connectivity` | top level | `1` | bonds, each `[i, j, order]` with atoms counted from 0 and i < j |
 
-Only `charges` enters a calculation. The program weighs each atom by the mass its element table
+Only `charges` enters a calculation with the 12-6 potential. The program weighs each atom by the mass its element table
 gives the element of that atom, so a `masses` column is a record of the source file, and the
 `.mfj` written from the ion file never takes the mass or key of an atom from it. The MMFF94
-columns and the masses hold what a nine-column `.mfj` written for MobCal-MPI carries, so that
-such a file read as an import source loses nothing. MOBCAL does not assign MMFF94 types.
+columns and the masses hold what a nine-column `.mfj` carries, whether written for MobCal-MPI or for
+the 2018 MMFF94 programs, so that such a file read as an import source loses nothing. A calculation
+with the exp-6 potential takes the masses and α, N, A, and G from these columns, or looks them up from
+`mmff94_types` ([MMFF94 types and parameters](import.md#mmff94-types-and-parameters)). An MMFF94 type
+is a number from 1 to 99 and not the type number of a Tinker file. The `source` of `mmff94_types`
+names what assigned the types, and the `source` of a parameter column says whether its values were
+given or looked up. MOBCAL does not assign MMFF94 types.
 
 ## The record of how the file was made
 
@@ -203,7 +208,7 @@ such a file read as an import source loses nothing. MOBCAL does not assign MMFF9
 
 | Field | Value |
 |---|---|
-| `import.source` | `path`, `sha256` of the bytes of the source file, `program` (`ORCA`, `Gaussian`, `xyz`, `mfj`, `MobCal-MPI`), `version`, `reader`, and what the source program printed about the job: `keywords`, `input_file_name`, `route`, `comment`, `untested_version`, or, for a MobCal-MPI input, its `line_6` and `run_line` as written |
+| `import.source` | `path`, `sha256` of the bytes of the source file, `program` (`ORCA`, `Gaussian`, `xyz`, `Tinker`, `mfj`, `MobCal-MPI`), `version`, `reader`, and what the source program printed about the job: `keywords`, `input_file_name`, `route`, `comment`, `untested_version`, for a Tinker `.xyz` file, its `tinker_types` and the `key_path` and `key_sha256` of its `.key`, or, for a MobCal-MPI input, its `line_6` and `run_line` as written |
 | `import.charges` | `choice`, `net_charge`, `net_charge_from` (`output`, `given`, or `charges` when z was taken from the charge sum of a `.mfj`), `sum`, `difference`, `tolerance`, `available`, `refused` |
 | `import.elements` | `keys`, the key of each element in the tables the import checked, and `tables`, the name and SHA-256 of each table |
 
@@ -258,6 +263,10 @@ column is declared with the name and charge mode of the `.mfj` as its source,
 the `.mfj` with `mfj` as its program. A coordinate set whose atoms come in another order than in
 the first set keeps that order in its own `symbols`, and an atom line with four fields becomes a
 `null` charge, so that nothing the program reads is lost.
+
+A `.mfj` of the 2018 MMFF94 programs, with nine fields on every atom line and no run line, is read the
+same way, and its masses, α, N, A, and G become the `masses`, `mmff94_alpha`, `mmff94_n`, `mmff94_a`,
+and `mmff94_g` columns.
 
 A nine-column `.mfj` written for MobCal-MPI is read by its own layout, which
 [A `.mfj` as the source](import.md#a-mfj-as-the-source) describes. The element of each atom is

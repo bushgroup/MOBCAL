@@ -33,7 +33,8 @@ nine. Intact, line 7 is MobCal-MPI's run line; damaged, it is whatever the damag
 way the program would take line 7 for the first atom and each mass for an element key. A file
 of the 2018 MMFF94 programs has nine fields on every atom line from line 7 and no run line;
 the program reads its first five fields as a 2012 atom line, the mass rounding to the element
-key, and so does this reader.
+key, and so does this reader; ``mmff94_columns`` gives the other fields to the import, which
+keeps them in the ion file.
 
 Two points where the nitrogen source differs from the helium source, both in ``fcoord`` and
 neither in ``ncoord``: ``mobcal_N2.f`` reads five fields per atom of the first set whatever the
@@ -265,6 +266,38 @@ class Mfj:
         path = Path(path)
         path.write_text(self.text(), encoding="latin-1", newline="\n")
         return path
+
+
+def mmff94_columns(text: str, m: Mfj) -> tuple[tuple[float, ...], ...] | None:
+    """The mass, alpha, N, A and G of each atom of a file in the 2018 MMFF94 layout, nine
+    numbers on every atom line, or None when no atom line has nine; ``m`` is the text parsed.
+
+    Refuses, naming the atom, a file where only some lines have nine, and one whose later sets
+    give an atom other values than the first, since the parameters belong to the ion."""
+    lines = text.splitlines()
+
+    def nine(k: int, a: int) -> tuple[float, ...] | None:
+        tokens = _tokens(lines[6 + k * (m.atoms + 1) + a])
+        try:
+            values = [_real(t, "", 0) for t in tokens]
+        except MfjError:  # words after the fields the program reads
+            return None
+        return (values[3], *values[5:]) if len(values) == len(NINE_FIELDS) else None
+
+    sets = [[nine(k, a) for a in range(m.atoms)] for k in range(len(m.sets))]
+    if all(v is None for s in sets for v in s):
+        return None
+    for k, s in enumerate(sets):
+        for a, v in enumerate(s):
+            where = (f"line {7 + k * (m.atoms + 1) + a}: atom {a + 1}"
+                     + (f" of coordinate set {k + 1}" if k else ""))
+            if v is None:
+                raise MfjError(f"{where} does not have the nine fields {' '.join(NINE_FIELDS)} "
+                               "that other atoms of the file have")
+            if v != sets[0][a]:
+                raise MfjError(f"{where} has another mass, alpha, N, A, or G than in the first "
+                               "set; the atoms of every set must be the same, in one order")
+    return tuple(sets[0])
 
 
 def _atom(raw: str, lineno: int, mode: str) -> Atom:

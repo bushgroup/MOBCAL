@@ -529,7 +529,8 @@ _GENERATOR = {"ranlux": ("RANLUX at luxury level 3", ("luscher1994", "james1994"
 _SCHEME = {"mulliken": "Mulliken", "lowdin": "Löwdin", "hirshfeld": "Hirshfeld", "cm5": "CM5",
            "chelpg": "CHELPG", "chelp": "CHELP", "mk": "Merz-Kollman",
            "natural": "natural population analysis"}
-_INPUT_FILE = {"xyz": ".xyz", "mfj": ".mfj", "MobCal-MPI": "MobCal-MPI .mfj"}
+_INPUT_FILE = {"xyz": ".xyz", "Tinker": "Tinker .key", "mfj": ".mfj",
+               "MobCal-MPI": "MobCal-MPI .mfj"}
 
 
 def read_records(paths: Iterable[Path | str]) -> list[dict]:
@@ -598,7 +599,7 @@ def charges(inp: dict) -> str | None:
         return "+1 e divided equally among the atoms"
     if choice == "uniform":
         return "the net charge divided equally among the atoms"
-    if choice == "column" or choice is None:
+    if choice in ("column", "key", None):
         return f"those given in the {_INPUT_FILE.get(src['program'], src['program'])} input"
     program = " ".join(p for p in (src["program"], src.get("version")) if p)
     keywords = src.get("keywords")

@@ -13,10 +13,11 @@ Two conversions, both pure apart from the record of who wrote the file:
   ion file. Each key is named by the shipped default tables, which agree on every key they
   share; a key none defines is refused. Coordinates, units, label, charge mode and correction
   factor are kept as read; a four-field atom line becomes a ``null`` charge; a set whose atom
-  order differs from the first keeps its own ``symbols``. z is the common integer of every
-  set's charge sum within ``TOLERANCE``, else ``null``. Given a path to MobCal-MPI's
-  nine-column layout (``mobcal.io.mobcalmpi.detect``), it reads that instead: each element
-  named from its mass, the masses and MMFF94 α N A G kept as declared columns, line 6 (in
+  order differs from the first keeps its own ``symbols``. The masses and MMFF94 α N A G of a
+  file in the 2018 MMFF94 layout (``mobcal.io.mfj.mmff94_columns``) become columns. z is the
+  common integer of every set's charge sum within ``TOLERANCE``, else ``null``. Given a path to
+  MobCal-MPI's nine-column layout (``mobcal.io.mobcalmpi.detect``), it reads that instead: each
+  element named from its mass, the masses and MMFF94 α N A G kept as declared columns, line 6 (in
   MobCal-MPI a switch, not a coordinate factor) and the run line kept in ``import.source``, and
   a correction factor of 1, since MobCal-MPI applies none.
 - ``Ion.mfj``: the ion file back into the ``Mfj`` a run stages, for one element table. Each
@@ -48,7 +49,7 @@ from pathlib import Path
 
 from mobcal import __version__, fortran, parameters
 from mobcal.io import mobcalmpi, strictjson
-from mobcal.io.mfj import FIELD_WIDTH, MAX_ATOMS, MAX_SETS, Atom, Mfj
+from mobcal.io.mfj import FIELD_WIDTH, MAX_ATOMS, MAX_SETS, Atom, Mfj, mmff94_columns
 
 FORMAT = "ccs-ion"
 FORMERLY = "mobcal-ion"  # the format's name before 2.1.0, in development versions only
@@ -71,6 +72,8 @@ TOP_LEVEL = ("format", "version", "label", "comment", "molecular_charge", "units
              "connectivity", "conformers", "import", "written", "written_by")
 REQUIRED = ("format", "version", "label", "molecular_charge", "units", "correction_factor",
             "charge_mode", "symbols", "columns", "conformers", "written_by")
+# The columns a nine-column .mfj gives, and which of its fields each is.
+MMFF94_LAYOUT = {"masses": 4, "mmff94_alpha": 6, "mmff94_n": 7, "mmff94_a": 8, "mmff94_g": 9}
 CONFORMER = ("symbols", "geometry", "charges")
 IMPORT = ("source", "charges", "elements")
 IMPORT_CHARGES = ("choice", "net_charge", "net_charge_from", "sum", "difference", "tolerance",
@@ -261,7 +264,7 @@ def from_mfj(source: Mfj | Path | str) -> Ion:
     file (its path and SHA-256) and the tables that named its keys; given an ``Mfj``, there is
     no source to record and the file carries no ``import`` block."""
     if isinstance(source, Mfj):
-        m, path, data = source, None, None
+        m, path, data, given = source, None, None, None
     else:
         path = Path(source)
         data = path.read_bytes()
@@ -269,6 +272,7 @@ def from_mfj(source: Mfj | Path | str) -> Ion:
         if mobcalmpi.detect(text):
             return _from_mobcalmpi(path, data, text)
         m = Mfj.parse(text)
+        given = mmff94_columns(text, m)
     names = key_symbols()
     undefined = sorted({a.key for s in m.sets for a in s} - names.keys())
     if undefined:
@@ -294,6 +298,16 @@ def from_mfj(source: Mfj | Path | str) -> Ion:
     columns = {}
     if any(c.charges is not None for c in conformers):
         columns["charges"] = {"unit": "e", "source": f"{name}, column 5 ({m.charge_mode} mode)"}
+    per_atom = {}
+    if given is not None:
+        own = next((k for k, c in enumerate(conformers, 1) if c.symbols is not None), None)
+        if own is not None:
+            raise IonError(f"coordinate set {own} has its atoms in another order than the first, "
+                           "and the MMFF94 parameters of the file belong to one order")
+        for k, (col, n) in enumerate(MMFF94_LAYOUT.items()):
+            columns[col] = {"unit": COLUMNS[col],
+                            "source": f"{name}, column {n} (2018 MMFF94 layout)"}
+            per_atom[col] = tuple(v[k] for v in given)
     record = None
     if path is not None:
         used = {s for c in conformers for s in (c.symbols or first)}
@@ -308,7 +322,7 @@ def from_mfj(source: Mfj | Path | str) -> Ion:
         }
     units = {v: k for k, v in UNITS.items()}[m.units]
     return Ion(m.label, z, units, m.correct, m.charge_mode, first, tuple(conformers),
-               written_by(), columns, import_record=record, written=now())
+               written_by(), columns, per_atom, import_record=record, written=now())
 
 
 def _from_mobcalmpi(path: Path, data: bytes, text: str) -> Ion:

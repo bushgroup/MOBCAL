@@ -156,7 +156,8 @@ SHARED = {
         "Mulliken, or uniform, the net charge spread evenly over the atoms.",
         cli="The keys are mulliken, lowdin, chelpg, and hirshfeld for the blocks of an ORCA "
             "output; mulliken, hirshfeld, cm5, natural, mk, and chelpg for those of a "
-            "Gaussian output; column for the fifth column of an .xyz file; and uniform. "
+            "Gaussian output; column for the fifth column of an .xyz file; key for "
+            "the .key beside a Tinker .xyz; and uniform. "
             "Without it, the import lists what the file holds.",
         window="An ESP fit is chosen when the file holds one, Merz-Kollman (mk) before CHELPG; "
                "otherwise choose before the batch can run."),

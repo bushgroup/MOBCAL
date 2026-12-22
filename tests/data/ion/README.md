@@ -21,3 +21,16 @@ and G are those of MobCal-MPI's `vdW.prm` (GPL-3.0) for the MMFF94 type RDKit as
 atom; line 6 is 0 (MobCal-MPI's high-field correction off) and the run line is
 `10 40 1000 2 5013489 301.0`. It was written for this repository and is not a file of the
 MobCal-MPI distribution.
+
+`choline_2018.mfj`, `choline_tinker.xyz` and `choline_tinker.key` are the inputs of
+`tests/test_mmff94_inputs.py`: the same cation as the 2018 MMFF94 programs and the script that wrote
+their inputs read it. All three were written for this repository; none is a file of the 2018
+release, which has no example.
+
+- `choline_2018.mfj`: nine fields on every atom line and no run line. Coordinates and charges are
+  the tokens of `fortran/Choline.mfj`; mass, α, N, A and G are the tokens of the release's
+  `mass.prm` and `vdw.prm` for the MMFF94 type RDKit assigns each atom.
+- `choline_tinker.xyz`, `choline_tinker.key`: the layout `sdf2tinkerxyz` writes, taken from the
+  screenshots in the release's slides; `sdf2tinkerxyz` itself was not run. Coordinates and charges
+  are `fortran/Choline.mfj`'s, to six decimals; each type is the first Tinker type of `mass.prm`
+  that has the atom's MMFF94 type; the bonded atoms are those within a bond length.

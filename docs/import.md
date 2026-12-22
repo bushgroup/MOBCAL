@@ -1,8 +1,10 @@
 # Importing a structure and its charges
 
 The programs read an ion from a `.mfj` file, which gives, for every atom, its x, y, and z
-coordinates, the integer key of its element, and a partial charge. The model needs nothing else
-from a structure: no atom types, no bonds, and no force-field labels. `ccs-ion import` writes an
+coordinates, the integer key of its element, and a partial charge. The 12-6 model needs nothing
+else from a structure: no atom types, no bonds, and no force-field labels. The exp-6 model needs a
+mass and four MMFF94 parameters for each atom as well
+([below](#mmff94-types-and-parameters)). `ccs-ion import` writes an
 ion file, `X.ion.json` ([The ion file](ion-file.md)), from an ORCA output, a Gaussian output, or
 an `.xyz` file, with the charges you name, or from a `.mfj`, with its own charges
 ([below](#a-mfj-as-the-source)). The ion file carries the record of where every number came
@@ -88,8 +90,9 @@ The names are the ones the blocks of each program are read under:
 | `chelpg` | CHELPG Charges (`CHELPG` on the route) | ESP charges fitted with Breneman radii (`Pop=CHELPG`) |
 | `mk` | | ESP charges fitted with Merz-Kollman radii (`Pop=MK`) |
 
-Two more choices name no block: `column` is the fifth column of an `.xyz` file, and `uniform` is
-Q/N on every atom, from any of the three sources.
+Three more choices name no block: `column` is the fifth column of an `.xyz` file, `key` is the
+`.key` file beside a Tinker `.xyz` file ([below](#a-tinker-xyz-file)), and `uniform` is Q/N on
+every atom, from any of these sources.
 
 Gaussian prints the hydrogen-summed form of each set as well, and atomic polar tensor charges
 after a frequency calculation; the import offers neither, because neither is one charge per atom
@@ -159,6 +162,31 @@ element symbol, x, y, and z in ångström, and optionally a charge in a fifth co
 `--charges column --net-charge Q`. A file with more than one frame is refused; conformers are
 separate inputs, which `mobcal run` runs side by side.
 
+## A Tinker `.xyz` file
+
+The program `sdf2tinkerxyz` assigns MMFF94 atom types and charges to a molecule and writes them as a
+Tinker `.xyz` file and a `.key` file. The import recognizes a Tinker `.xyz` file by its numbered atom
+lines, each of which holds the number of the atom, its element, x, y, and z in ångström, an atom type,
+and the numbers of the atoms bonded to it. With `choline.key` in the same folder,
+
+```
+ccs-ion import choline.xyz --charges key --net-charge 1
+```
+
+writes `choline_key.ion.json` with the charges of the `.key` file, which must give every atom one
+charge on a line of the form `charge -1 -0.021059`, i.e., the number of the atom with a minus sign
+and its charge. The charges of any scheme can be put in that form. Without a `.key` file, `uniform`
+is the one choice. Check the types and the charges before using them: the authors of the 2018
+programs recommend it, because `sdf2tinkerxyz` can assign charges that do not sum to the net charge
+of a protonated molecule. The import refuses charges that do not.
+
+Tinker numbers its atom types from 1 to 214, whereas MMFF94 numbers its own from 1 to 99. An ether
+oxygen is type 25 in a Tinker file and type 6 in MMFF94, in which type 25 is phosphorus. The import
+turns each Tinker type into its MMFF94 type and writes those as the `mmff94_types` column of the ion
+file, and it keeps the Tinker types in the record. A type the table lacks, or a type of another
+element than that of the atom, is refused by the number of the atom. The bonded atoms are not kept,
+because the file gives no bond orders.
+
 ## A `.mfj` as the source
 
 A `.mfj` already holds an ion with its charges, so `ccs-ion import` takes one without a choice of
@@ -169,7 +197,7 @@ ccs-ion import Choline.mfj
 ```
 
 writes `Choline.ion.json`, i.e., the name of the source file with `.ion.json` in place of `.mfj`.
-The import reads two layouts. The first is the one the programs read
+The import reads three layouts. The first is the one the programs read
 ([Reading a `.mfj` into an ion file](ion-file.md#reading-a-mfj-into-an-ion-file)): the label,
 units, charge mode, correction factor, every coordinate set, and the charge column are kept as
 read, and each integer key is named as an element from the shipped element tables.
@@ -196,18 +224,54 @@ imported from it runs instead.
 A file with nine fields on line 8 whose line 7 is not a run line is refused, naming line 7. Such
 a file is a nine-column file with a damaged run line, which the programs would read as the first
 atom, taking the mass of every atom after it for an element key, and `mobcal run` and the window
-refuse it too, before the program starts. A file with nine fields on line 7 as well has no run
-line, which is the layout of the 2018 MMFF94 programs. The programs read the first five fields of
-each of its atom lines, the mass rounding to the key of the element, and the import reads it by
-the first layout, as it reads any other file.
+refuse it too, before the program starts.
 
-In both layouts the charges are the charge column of the file, the charge mode is that of the
+The third layout is that of the 2018 MMFF94 programs, which has nine fields on every atom line and no
+run line. The 12-6 programs read the first five fields of each atom line, the mass rounding to the
+key of the element, and the import reads those fields by the first layout. It keeps the masses and α,
+N, A, and G as columns of the ion file, each declared with its column of the source. An atom line
+without all nine fields is refused by the number of its atom, and so is a coordinate set that gives
+an atom other values than the first set does.
+
+In every layout the charges are the charge column of the file, the charge mode is that of the
 file, and the net charge is the integer the charges of every coordinate set sum to within
 0.001 e, or none when they do not. `--charges` and `--net-charge` are refused. The programs weigh
 each atom by the mass of its element in the element table of the run, and a run from the ion
 file does so too, so a mass column in the source moves no number a run computes. A MobCal-MPI
 input in `equal` mode keeps that mode, with the meaning each program gives it
 ([Charges](ion-file.md#charges)).
+
+## MMFF94 types and parameters
+
+The exp-6 potential of the 2018 programs takes the mass of each atom and its four MMFF94 van der
+Waals parameters α, N, A, and G. The 12-6 methods use none of them. An ion file provides them in one
+of two ways:
+
+- as given, in the columns `masses`, `mmff94_alpha`, `mmff94_n`, `mmff94_a`, and `mmff94_g`, which an
+  import from a nine-column `.mfj` of either layout writes;
+- by type, in the column `mmff94_types`, which an import from a Tinker `.xyz` file writes. MOBCAL
+  looks up the parameters of each type in the two tables of the 2018 release, which it ships
+  unchanged but for their line ends.
+
+Values given are used even where the file also carries types. An ion file from any other source can
+carry types added by hand: an `mmff94_types` array with one MMFF94 type per atom, and its declaration
+under `columns` with the unit `"1"` and a `source` that says how the types were assigned. MOBCAL does
+not assign types.
+
+The release gives one mass per MMFF94 type, the isotopic mass for C, N, O, F, P, S, and I and the
+average mass for the other elements. Where its table lists a type more than once, the last entry
+applies, as in the script of the release. The entries disagree for one type: that of terminal oxygens
+(type 32), in which the entry for the oxygen of an N-oxide holds the mass of nitrogen, 14.003. The
+last entry holds 15.995, so every oxygen of type 32 weighs 15.995.
+
+An ion is refused, by the number of the atom, when a type is not in the tables or is a type of
+another element, or when a mass or a parameter is not positive. An atom with α = 0 has no potential
+well, and the trajectories near it do not conserve energy [1]. An ion with some of the four parameter
+columns and not the others is refused as well, and so is an ion with neither the parameters nor the
+types.
+
+1. Lee, J. W.; Davidson, K. L.; Bush, M. F.; Kim, H. I. *Analyst* 2017, 142, 4289-4298.
+   https://doi.org/10.1039/c7an01276d
 
 ## Elements
 
@@ -239,7 +303,10 @@ import adds no element to either table.
   an element symbol and three coordinates;
 - a `.mfj` the program would not read to the end, a key no shipped table defines, or `--charges`
   or `--net-charge` given with a `.mfj`;
-- a `.mfj` with nine fields on line 8 and a line 7 that is neither a run line nor nine fields;
+- a `.mfj` with nine fields on line 8 and a line 7 that is neither a run line nor nine fields, or
+  with nine fields on some atom lines and not on others;
+- a Tinker `.xyz` whose types are not in the `mmff.prm` of Tinker, or a `.key` beside it that does not
+  give every atom one charge;
 - a nine-column MobCal-MPI `.mfj` with more than one coordinate set, an atom line of other than
   nine fields, a mass within 0.25 u of no element of the shipped tables or of two, or lines
   after the last atom;

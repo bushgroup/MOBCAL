@@ -141,8 +141,8 @@ usage: ccs-ion import [-h] [--charges KEY] [--net-charge Q] [--gas {he,n2,both}]
                       SOURCE
 ```
 
-- `SOURCE`: An ORCA output, a Gaussian output, an .xyz file, or a .mfj (the 2012 layout or the nine columns of MobCal-MPI).
-- `--charges KEY`: Which atomic charges the imported ion carries: a set the file holds, such as CHELPG or Mulliken, or uniform, the net charge spread evenly over the atoms. The keys are mulliken, lowdin, chelpg, and hirshfeld for the blocks of an ORCA output; mulliken, hirshfeld, cm5, natural, mk, and chelpg for those of a Gaussian output; column for the fifth column of an .xyz file; and uniform. Without it, the import lists what the file holds.
+- `SOURCE`: An ORCA output, a Gaussian output, an .xyz file (a Tinker .xyz with MMFF94 atom types included, with the .key beside it), or a .mfj (the 2012 layout, or the nine columns of MobCal-MPI or of the 2018 MMFF94 programs).
+- `--charges KEY`: Which atomic charges the imported ion carries: a set the file holds, such as CHELPG or Mulliken, or uniform, the net charge spread evenly over the atoms. The keys are mulliken, lowdin, chelpg, and hirshfeld for the blocks of an ORCA output; mulliken, hirshfeld, cm5, natural, mk, and chelpg for those of a Gaussian output; column for the fifth column of an .xyz file; key for the .key beside a Tinker .xyz; and uniform. Without it, the import lists what the file holds.
 - `--net-charge Q`: The net charge of the ion, in elementary charges. An .xyz file needs it; for an output it must agree with the charge the output was computed at.
 - `--gas {he,n2,both}`: Whose element table the atoms must be in. Default: both.
 - `-o OUT.ion.json, --out OUT.ion.json`: The ion file to write. Default: SOURCE-STEM_KEY.ion.json in the current directory, or SOURCE-STEM.ion.json for a .mfj.

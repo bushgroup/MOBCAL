@@ -38,7 +38,11 @@ A ``.mfj`` is not a structure with charges to choose: ``from_mfj`` reads it thro
 charge mode and label as read, and only checks its elements against the tables, as below.
 
 An ``.xyz`` is read here, without cclib: a count, a comment line, then ``symbol x y z`` per
-atom with an optional fifth column, the charges (``column``). One frame only.
+atom with an optional fifth column, the charges (``column``). One frame only. One in Tinker's
+layout is read by ``mobcal.io.tinker``: its atom types become the ion file's ``mmff94_types``,
+Tinker's own numbers kept in the record as ``tinker_types``, and the charges of the ``.key`` of
+the same name beside it, if there is one, are the choice ``key``. The parameters an exp-6 run
+needs are looked up from the types when it is staged (``mobcal.io.exp6``), not here.
 
 Charges. There is no default: ``convert`` refuses ``charges=None`` and names what the file
 holds. ``uniform`` writes Q/N on every atom as explicit values in ``calc`` mode, never in
@@ -67,8 +71,8 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-from mobcal import __version__, parameters
-from mobcal.io import ion
+from mobcal import __version__, mmff94, parameters
+from mobcal.io import ion, tinker
 from mobcal.io.mfj import FIELD_WIDTH, MAX_ATOMS, Mfj, MfjError
 
 # |sum of the named charges - Q|, in e. ORCA's Hirshfeld charges, integrated on a grid, sum to
@@ -77,6 +81,7 @@ from mobcal.io.mfj import FIELD_WIDTH, MAX_ATOMS, Mfj, MfjError
 TOLERANCE = ion.TOLERANCE
 UNIFORM = "uniform"
 COLUMN = "column"  # an .xyz file's fifth column
+KEY = "key"  # the .key beside a Tinker .xyz
 GASES = ("he", "n2")
 
 # The major version each program's outputs are tested on; another imports with a warning.
@@ -126,7 +131,7 @@ class StructureError(ValueError):
 class Structure:
     path: Path
     sha256: str  # of the file's bytes
-    program: str  # ORCA | xyz
+    program: str  # ORCA | Gaussian | xyz | Tinker
     version: str | None  # the program's, as the output prints it
     reader: str  # cclib and its version, or mobcal's own
     symbols: tuple[str, ...]
@@ -136,6 +141,7 @@ class Structure:
     net_charge: int | None  # the charge the output was computed at; None for an .xyz
     details: dict  # what else the record carries: route keywords, input file name, comment
     warnings: tuple[str, ...] = ()  # what the import takes but the user should hear about
+    mmff94_types: tuple[int, ...] | None = None  # from a Tinker .xyz
 
     @property
     def choices(self) -> tuple[str, ...]:
@@ -187,6 +193,8 @@ def _read_xyz(path: Path, sha: str, data: bytes) -> Structure:
         lines = data.decode("utf-8").splitlines()
     except UnicodeDecodeError:
         raise StructureError(f"{path}: not a text file") from None
+    if tinker.detect("\n".join(lines)):
+        return _read_tinker(path, sha, "\n".join(lines))
     first = lines[0].split() if lines else []
     try:
         n = int(first[0])
@@ -224,6 +232,34 @@ def _read_xyz(path: Path, sha: str, data: bytes) -> Structure:
     return Structure(path, sha, "xyz", None, f"mobcal {__version__}", tuple(symbols),
                      tuple(coordinates), {COLUMN: tuple(charges)} if all(have) else {}, {},
                      None, {"comment": lines[1].strip() if len(lines) > 1 else ""})
+
+
+def _read_tinker(path: Path, sha: str, text: str) -> Structure:
+    """A Tinker ``.xyz`` and, when it is there, the ``.key`` of the same name."""
+    try:
+        t = tinker.read(text)
+    except tinker.TinkerError as e:
+        raise StructureError(f"{path}: {e}") from None
+    n = len(t.symbols)
+    if n > MAX_ATOMS:
+        raise StructureError(f"{path}: {n} atoms; the program holds 1 to {MAX_ATOMS}")
+    details = {"comment": t.title, "tinker_types": list(t.tinker_types)}
+    charges = {}
+    key = path.with_suffix(".key")
+    if key.is_file():
+        try:
+            data = key.read_bytes()
+            charges[KEY] = tinker.read_key(data.decode("utf-8"), n)
+        except OSError as e:
+            raise StructureError(f"{key}: cannot read: {e.strerror or e}") from None
+        except UnicodeDecodeError:
+            raise StructureError(f"{key}: not a text file") from None
+        except tinker.TinkerError as e:
+            raise StructureError(f"{key}: {e}") from None
+        details |= {"key_path": str(key.resolve()),
+                    "key_sha256": hashlib.sha256(data).hexdigest()}
+    return Structure(path, sha, "Tinker", None, f"mobcal {__version__}", t.symbols,
+                     t.coordinates, charges, {}, None, details, mmff94_types=t.mmff94_types)
 
 
 def _cclib():
@@ -520,6 +556,8 @@ def convert(structure: Structure, charges: str | None, net_charge: int | None = 
         source = f"uniform: {q_net:+d}/{n} e on every atom, the net charge {q_from}"
     elif charges == COLUMN:
         source = f"column 5 of {s.path.name}"
+    elif charges == KEY:
+        source = f"{s.path.with_suffix('.key').name}, beside {s.path.name}"
     else:
         source = (f"{charges} charges from {s.path.name} ("
                   + " ".join(p for p in (s.program, s.version) if p) + ")")
@@ -533,10 +571,16 @@ def convert(structure: Structure, charges: str | None, net_charge: int | None = 
             parameters.GAS[g]: {"name": t.name, "sha256": t.sha256}
             for g, t in ((g, parameters.shipped(g)) for g in gases)}},
     }
+    columns, per_atom = {"charges": {"unit": "e", "source": source}}, {}
+    if s.mmff94_types is not None:
+        columns["mmff94_types"] = {
+            "unit": ion.COLUMNS["mmff94_types"],
+            "source": f"the Tinker atom types of {s.path.name}, each as its MMFF94 type in "
+                      f"{mmff94.MASS} of {mmff94.RELEASE}"}
+        per_atom["mmff94_types"] = s.mmff94_types
     made = ion.Ion(label, q_net, "angstrom", 1.0, "calc", s.symbols,
                    (ion.Conformer(s.coordinates, tuple(q)),), ion.written_by(),
-                   {"charges": {"unit": "e", "source": source}}, import_record=record,
-                   written=ion.now())
+                   columns, per_atom, import_record=record, written=ion.now())
     return Imported(made, tuple(gases))
 
 

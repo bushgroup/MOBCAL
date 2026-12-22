@@ -3,7 +3,9 @@ and the ion file, ``X.ion.json``, from which a ``.mfj`` is written per run.
 
 ``mfj`` reads an input the way ``fcoord`` and ``ncoord`` do and refuses what they would stop on;
 ``ion`` reads, checks and writes the ion file and converts it to and from a ``.mfj``;
-``mobcalmpi`` reads MobCal-MPI's nine-column ``.mfj``, an import source for an ion file;
+``mobcalmpi`` reads MobCal-MPI's nine-column ``.mfj``, an import source for an ion file, and
+``tinker`` a Tinker ``.xyz`` with MMFF94 types, another; ``exp6`` gives each atom's mass and
+MMFF94 parameters, from the ion file or by its types, and writes the 2018 nine-column ``.mfj``;
 ``infile`` writes the three-record run file; ``outfile`` normalizes an output for comparison
 with the 2012 references and reads its SUMMARY block; ``result`` reads a run's result file,
 ``NAME.result.json``, back and writes its two inputs out again. Pure functions and data, no

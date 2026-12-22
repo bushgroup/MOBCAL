@@ -209,6 +209,7 @@ def test_the_2018_mmff94_layout_reads_as_the_2012_program_reads_it(tmp_path):
     i = ion.from_mfj(p)
     assert i.import_record["source"]["program"] == "mfj" and i.molecular_charge == 1
     assert i.mfj(parameters.shipped("he")) == Mfj.read(CHOLINE)
+    assert i.per_atom == ion.from_mfj(NINE).per_atom  # the masses and alpha N A G, kept
 
 
 # --- ccs-ion import X.mfj ---------------------------------------------------------------------

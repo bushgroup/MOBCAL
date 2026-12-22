@@ -63,7 +63,8 @@ output or an ``.xyz`` with the charges named by ``--charges`` (refused, listing 
 holds, until one is named), its provenance record inside it; ``mobcal.io.structure`` says what
 it reads and refuses, and an output of a version the import is not tested on is taken with a
 warning. With ``--gas he`` or ``n2`` an element only that gas's table holds is taken; by default
-the file must run in both. A ``.mfj``, the 2012 layout or MobCal-MPI's nine columns, is
+the file must run in both. A ``.mfj``, the 2012 layout or the nine columns of MobCal-MPI or of
+the 2018 MMFF94 programs, is
 taken with its own charges (``--charges`` and ``--net-charge`` are refused), and written as
 ``SOURCE-STEM.ion.json`` by default.
 ``export`` writes the ``.mfj`` the 2012 program reads from an ion file, each element's key from
@@ -297,8 +298,10 @@ def ion_parser() -> argparse.ArgumentParser:
     m = command("import", "Write an ion file from an ORCA output, a Gaussian output, or an "
                 ".xyz file, with the charges you name, or from a .mfj, with its own.")
     m.add_argument("source", type=Path, metavar="SOURCE",
-                   help="An ORCA output, a Gaussian output, an .xyz file, or a .mfj (the 2012 "
-                        "layout or the nine columns of MobCal-MPI).")
+                   help="An ORCA output, a Gaussian output, an .xyz file (a Tinker .xyz with "
+                        "MMFF94 atom types included, with the .key beside it), or a .mfj (the "
+                        "2012 layout, or the nine columns of MobCal-MPI or of the 2018 MMFF94 "
+                        "programs).")
     m.add_argument("--charges", metavar="KEY", help=options.cli_help("charges"))
     m.add_argument("--net-charge", type=int, default=None, metavar="Q",
                    help=options.cli_help("net_charge"))
@@ -552,7 +555,8 @@ def _import_mfj(args: argparse.Namespace, gases: tuple[str, ...]) -> int:
     layout = imp.record["source"]["program"]
     print(f"wrote {out}: {i.atoms} atoms, {len(i.conformers)} conformer"
           f"{'s' if len(i.conformers) > 1 else ''} from {args.source.name}"
-          + (" (MobCal-MPI layout)" if layout == "MobCal-MPI" else "")
+          + (" (MobCal-MPI layout)" if layout == "MobCal-MPI" else
+             " (2018 MMFF94 layout)" if i.per_atom else "")
           + f", {i.charge_mode} mode, "
           + (f"net charge {i.molecular_charge:+d}" if i.molecular_charge is not None
              else "no integer net charge")
