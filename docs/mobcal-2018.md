@@ -80,6 +80,10 @@ give no coordinates, charges, or seeds, and do not say whether a value is that o
 an average, so the comparison includes the differences between their structures and ours. In
 nitrogen, CHELPG charges stand in for the Merz-Kollman charges of the paper.
 
+The three seeds, 1000, 2000, and 3000, run high in nitrogen, where choline averages 117.11 Å² over
+them and 114.67 ± 0.38 Å² (standard error) over ten further seeds, so the calculated cross sections
+behind the `2018-n2` row lean high, by up to about 2%.
+
 ## State the charge scheme
 
 A cross section from `2018-n2` depends on the partial charges, and a report of one must name the
