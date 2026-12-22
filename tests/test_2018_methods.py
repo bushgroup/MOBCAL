@@ -107,9 +107,13 @@ def test_the_nitrogen_method_gives_the_reference_cross_section(tmp_path, pool, g
                                         "parameters, and no MMFF94 types to look them up from; "),
 ])
 def test_an_ion_without_the_parameters_is_refused_with_the_ways_to_give_them(
-        tmp_path, capsys, gas, inp, lacks):
+        tmp_path, capsys, monkeypatch, gas, inp, lacks):
     r = run_one(jobs(tmp_path, inp, "--method", METHOD[gas])[0], launcher)
     assert not r.ok and r.message == f"input refused: {lacks}{nine.ROUTES}"
+    # the command looks for the program before it reads the input, which it then refuses unstarted
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / fortran.binary_name(gas)).touch(mode=0o755)
+    monkeypatch.setenv("MOBCAL_BIN_DIR", str(tmp_path / "bin"))
     assert cli.main(["run", str(inp), "--method", METHOD[gas], "--out",
                      str(tmp_path / "cli")]) == 1
     assert nine.ROUTES in capsys.readouterr().out
