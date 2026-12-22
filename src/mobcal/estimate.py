@@ -105,6 +105,13 @@ MAX_SPLIT = 40  # past this the shares are under ten blocks and the doubled prol
 MIN_GAIN = 0.8  # split only when the split wall is at most this fraction of the serial wall
 BALANCE = 0.7  # the balanced mode's least efficiency, serial wall / (W * split wall)
 
+# What takes the time before the first trajectory, as ``describe`` says it. Only the helium
+# program runs the projection pass (MOBIL4); in nitrogen the b2max search is nearly all of it.
+PROLOGUE_WORK = {
+    "he": "reading the ion and the projection pass",
+    "n2": "mostly the search for the largest impact parameter at each velocity",
+}
+
 IN_ORDER, BALANCED, THROUGHPUT = "in-order", "balanced", "throughput"
 MODES = (IN_ORDER, BALANCED, THROUGHPUT)
 DEFAULT_MODE = BALANCED
@@ -189,6 +196,7 @@ class Plan:
     seconds: float  # the batch's estimated wall
     prologue: float  # the longest per-process prologue in the batch
     mode: str | None = None  # the mode that chose the allocation; None when set by hand
+    prologue_gas: str = "he"  # the gas of the job with that longest prologue
 
     @property
     def processes(self) -> int:
@@ -215,8 +223,10 @@ def plan(jobs: Sequence[Job], workers: int, cpus: int | None = None,
     costs = [job_cost(j, sizes) for j in jobs]
     walls = tuple(None if c is None else c.wall(j.split) for j, c in zip(jobs, costs, strict=True))
     seconds = _makespan([w or 0.0 for w in walls], workers)
-    prologue = max((c.prologue for c in costs if c is not None), default=0.0)
-    return Plan(tuple(jobs), workers, cpus or cores(), walls, seconds, prologue)
+    prologue, gas = max(((c.prologue, j.gas) for j, c in zip(jobs, costs, strict=True)
+                         if c is not None), default=(0.0, "he"))
+    return Plan(tuple(jobs), workers, cpus or cores(), walls, seconds, prologue,
+                prologue_gas=gas)
 
 
 def _split(job: Job, c: Cost | None, share: int) -> int | None:
@@ -296,6 +306,6 @@ def describe(p: Plan) -> str:
     line = f"{how}; about {duration(p.seconds)}"
     if p.prologue >= 60:
         line += (f", of which about {duration(p.prologue)} per process before its first "
-                 "trajectory (reading the ion and the projection pass, repeated by every "
-                 "process of a divided run)")
+                 f"trajectory ({PROLOGUE_WORK[p.prologue_gas]}, repeated by every process of a "
+                 "divided run)")
     return line

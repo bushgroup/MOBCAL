@@ -1435,8 +1435,13 @@ def test_a_large_ion_shows_its_prologue(tmp_path):
     sys.path.insert(0, str(Path(__file__).parent))
     import synthetic
     big = synthetic.write(tmp_path / "big.mfj", synthetic.globule(3000), "globule")
-    p = estimate.allocate([Job(big, "he", 1, tmp_path)], cpus=80)
-    assert "per process before its first trajectory" in estimate.describe(p)
+    # the work named is the gas's own: the nitrogen program runs no projection pass
+    for gases, work in ((["he"], "projection pass"), (["n2"], "largest impact parameter"),
+                        (["he", "n2"], "largest impact parameter")):
+        p = estimate.allocate([Job(big, g, 1, tmp_path) for g in gases], cpus=80)
+        line = estimate.describe(p)
+        assert "per process before its first trajectory" in line and work in line
+        assert ("projection pass" in line) == (work == "projection pass")
 
 
 @pytest.mark.parametrize("seconds, text", [(4, "4 s"), (37, "40 s"), (185, "3 min"),
