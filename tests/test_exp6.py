@@ -602,8 +602,12 @@ def test_an_atom_line_of_nine_numbers_is_refused_under_an_element_table(
         return
     assert sum(1 for s in out.lines if "average TM cross section" in s) == done
     last = [LJ_NINE[0].format(atom), LJ_NINE[1]]
-    shown = [s.rstrip() for s in console.splitlines() if s.strip()]
+    # the console ends in STOP 1, on Linux and macOS after gfortran's note of the
+    # floating-point flags a finished coordinate set raised
+    shown = [s.rstrip() for s in console.splitlines()
+             if s.strip() and not s.startswith("Note: The following floating-point")
+             and s.strip() != "STOP 1"]
     assert rc == 1 and not out.ok, console[-2000:]
     assert [s for s in out.lines if s.strip()][-2:] == last
-    assert last in (shown[-3:-1], shown[-2:]), console[-500:]
+    assert shown[-2:] == last, console[-500:]
 
