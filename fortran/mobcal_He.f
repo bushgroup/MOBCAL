@@ -97,6 +97,8 @@ c
       common/angles/theta,phi,gamma
       common/xrandom/i1,i2,i3,i4,i5,i6
       common/split/iwtot,iwme,inum,inor,iclaim
+      common/exp6/e6alph,e6n,e6a,e6g,e6b,e6beta,e6pre,e6kcal,
+     ?e6rep,e6exp,e6dis,e6well,distsca,enersca,ipot
 c
 c     ***************************************************************
 c
@@ -392,7 +394,14 @@ c
       write(8,637) asympp(iic)
   637 format(/1x,'structural asymmetry parameter =',f8.4)
 c
-      call mobil4(t,inum,inor,ehsc(iic),ehsm(iic),pac(iic),pam(iic),imm)
+c     the projection and hard-sphere pass, MOBIL4, goes with an element
+c     table. An exp-6 table (ipot = 2, mobcal_ljread.inc) has no
+c     hard-sphere radii: under one MOBIL4 is not called, so it draws
+c     nothing from the generator before MOBIL2, ehsm(1) stays zero and
+c     the SUMMARY prints no block for it
+c
+      if(ipot.ne.2) call mobil4(t,inum,inor,ehsc(iic),ehsm(iic),
+     ?pac(iic),pam(iic),imm)
       call mobil2(t,itn,inp,imp,tmm(iic),tmc(iic),sdevpc)
 c
       if(imm.lt.immmin) immmin=imm
@@ -542,6 +551,8 @@ c
       common/trajectory/sw1,sw2,dtsf1,dtsf2,cmin,ifail,ifailc,inwr
       common/angles/theta,phi,gamma
       common/xrandom/i1,i2,i3,i4,i5,i6
+      common/exp6/e6alph,e6n,e6a,e6g,e6b,e6beta,e6pre,e6kcal,
+     ?e6rep,e6exp,e6dis,e6well,distsca,enersca,ipot
 c
       write(8,603) filen1
   603 format(1x,'input file name = ',a30)
@@ -632,6 +643,19 @@ c
       if(dchar.eq.'calc') write(8,615) tcharge,acharge
   615 format(1x,'total charge =',1pe11.4,/1x,
      ?'total absolute charge =',e11.4)
+c
+c     an exp-6 table (ipot = 2, mobcal_ljread.inc) gives no atom a
+c     parameter by its mass: under it the pair parameters come from
+c     the MMFF94 constants each atom carries in the input, which this
+c     version of the program does not combine, so the run stops here
+c
+      if(ipot.eq.2) then
+      write(8,660)
+  660 format(1x,'parameters.tab is a MOBCAL-EXP6 1 table; this ',
+     ?'version of the program reads it and does not compute with it')
+      close (8)
+      stop 1
+      endif
 c
       do 2020 iatom=1,inatom
       call ljparm(imass(iatom),xe,itest,xmass(iatom),eolj(iatom),

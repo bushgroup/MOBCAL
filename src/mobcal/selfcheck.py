@@ -37,6 +37,7 @@ from pathlib import Path
 import mobcal
 from mobcal import fortran, methods, parameters
 from mobcal.io.outfile import OutFile
+from mobcal.parameters import exp6
 from mobcal.run import Job, Stop, run_one, stop_on_signals
 
 CHOLINE_SEED = 5013489
@@ -88,6 +89,9 @@ def _parameters() -> tuple[bool, str, list[str]]:
     problems = parameters.verify(d)
     if problems:
         return False, f"element tables in {d}", problems
+    problems = exp6.verify(d)
+    if problems:
+        return False, f"exp-6 tables in {d}", problems
     problems = methods.verify(methods.METHODS_DIR)
     if problems:
         return False, f"method files in {methods.METHODS_DIR}", problems
@@ -98,6 +102,9 @@ def _parameters() -> tuple[bool, str, list[str]]:
             default = " (default)" if name == parameters.DEFAULT else ""
             detail.append(f"{ps.path.name}: set {name}{default}, {ps.name}, "
                           f"{len(ps.elements)} elements, sha256 {ps.sha256[:12]}")
+    for gas in fortran.GASES:
+        es = exp6.shipped(gas)
+        detail.append(f"{es.path.name}: exp-6 table, {es.name}, sha256 {es.sha256[:12]}")
     for key in methods.SHA256:
         m = methods.load(methods.shipped_path(key), shipped=True)
         detail.append(f"{m.path.name}: {m.name}, sha256 {m.sha256[:12]}")

@@ -1,0 +1,61 @@
+# The exp-6 table of the MMFF94/exp-6 nitrogen program of 2018: the constants that program
+# compiled in and the two scale factors its command line carried. mobcal.parameters.exp6
+# reads, checks and renders it, and pins this file by its SHA-256. It is a second kind of
+# table beside the element tables (mobcal_N2.toml): the model has no row per element, because
+# every atom brings its own MMFF94 parameters in the input file.
+#
+# Source: mobcal_MMFF_Exp6_nitrogen.f of the release kept as distributed at
+# https://github.com/bushgroup/MOBCAL-2018, tag v1.0; the line of each literal is given
+# beside it. The method is Lee, Lee, Davidson, Bush and Kim, Analyst 2018, 143, 1786-1796.
+#
+# Every number is a string holding the Fortran literal exactly as that source spells it, and
+# tests/test_exp6.py holds each one to the source, token for token and, read back through the
+# program, bit for bit. Do not tidy a literal (12.d0 into 12.0d0). Every literal is double
+# precision, spelled with a d exponent, and the program reads each token into double
+# precision.
+#
+# [mmff]: the MMFF94 van der Waals constants given to the nitrogen molecule, which the MMFF94
+# rules combine with the alpha, N, A and G of each atom of the ion; each of the two sites of
+# the molecule carries the combined pair. MMFF94 has no parameters for N2; the source points
+# to the Electronic Supplementary Information of the paper for these.
+#   alpha  polarizability, A^3
+#   N      Slater-Kirkwood effective number of valence electrons
+#   A, G   scale factors of the minimum-energy separation and of the well depth
+# [combining]: the constants of the MMFF94 combining rules as the source writes them.
+#   B, beta    R*ij = 0.5 (R*ii + R*jj) (1 + B (1 - exp(-beta gamma^2)))
+#   prefactor  eps_ij = prefactor G_i G_j alpha_i alpha_j
+#                       / ((sqrt(alpha_i / N_i) + sqrt(alpha_j / N_j)) R*ij^6), kcal/mol
+#   kcal       joules per kcal; with the Avogadro constant of the program, kcal/mol to J
+# [exp6]: the exp-6 term of MM3, V = eps (repulsion exp(-exponent R) - dispersion R^-6) with
+# R = r / R*ij, and the factor the well depth is divided by so that the minimum of V is -eps.
+# [scale]: the two factors applied after combining, distance to R*ij and energy to eps_ij.
+# The 2018 program read them from its command line into double precision, so they are
+# spelled as a command line carried them, with or without a d exponent. These are the
+# published nitrogen values (the paper's Table S2).
+
+format = 1
+name = "MOBCAL 2018 nitrogen"
+gas = "N2"
+form = "exp6"
+
+[mmff]
+alpha = "1.739688487d0"  # line 216
+N = "5.918d0"            # line 217
+A = "3.1781544d0"        # line 218
+G = "1.16175013d0"       # line 219
+
+[combining]
+B = "0.2d0"              # line 225
+beta = "12.d0"           # line 226
+prefactor = "181.16d0"   # lines 615 and 2891
+kcal = "4.184d3"         # lines 621 and 2897
+
+[exp6]
+repulsion = "1.84d5"     # line 1119
+exponent = "12.d0"       # lines 1120 and 1141
+dispersion = "2.25d0"    # line 1122
+well = "1.1195d0"        # lines 624 and 2899
+
+[scale]
+distance = "0.76"
+energy = "0.86"

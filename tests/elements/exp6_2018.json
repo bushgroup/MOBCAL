@@ -1,0 +1,281 @@
+{
+ "captured": {
+  "date": "2026-12-21",
+  "compiler": "GNU Fortran (Rev6, Built by MSYS2 project) 16.2.0",
+  "flags": [
+   "-O3",
+   "-fno-automatic",
+   "-std=legacy",
+   "-static"
+  ],
+  "platform": "Windows-11-10.0.26100-SP0",
+  "source": {
+   "repository": "https://github.com/bushgroup/MOBCAL-2018",
+   "tag": "v1.0",
+   "files": {
+    "he": {
+     "file": "mobcal_MMFF_Exp6_helium.f",
+     "sha256": "49a1a905593f2f0ac1e9806cf37ec306dc6493aa3b4c6b254d253fccb04659fe"
+    },
+    "n2": {
+     "file": "mobcal_MMFF_Exp6_nitrogen.f",
+     "sha256": "21e5660ade03bd2f116fa296cd9931af271c66e6b963c62fc578b6c10aa2996a"
+    }
+   }
+  }
+ },
+ "tables": {
+  "he": {
+   "mmff": {
+    "alpha": {
+     "token": "0.205236d0",
+     "lines": [
+      216
+     ],
+     "bits": "3fca452c59fb1e19",
+     "digits": "2.0523600000000000E-001"
+    },
+    "N": {
+     "token": "1.42d0",
+     "lines": [
+      217
+     ],
+     "bits": "3ff6b851eb851eb8",
+     "digits": "1.4199999999999999E+000"
+    },
+    "A": {
+     "token": "4.40d0",
+     "lines": [
+      218
+     ],
+     "bits": "401199999999999a",
+     "digits": "4.4000000000000004E+000"
+    },
+    "G": {
+     "token": "1.209d0",
+     "lines": [
+      219
+     ],
+     "bits": "3ff35810624dd2f2",
+     "digits": "1.2090000000000001E+000"
+    }
+   },
+   "combining": {
+    "B": {
+     "token": "0.2d0",
+     "lines": [
+      224
+     ],
+     "bits": "3fc999999999999a",
+     "digits": "2.0000000000000001E-001"
+    },
+    "beta": {
+     "token": "12.d0",
+     "lines": [
+      225
+     ],
+     "bits": "4028000000000000",
+     "digits": "1.2000000000000000E+001"
+    },
+    "prefactor": {
+     "token": "181.16d0",
+     "lines": [
+      612,
+      2707
+     ],
+     "bits": "4066a51eb851eb85",
+     "digits": "1.8116000000000000E+002"
+    },
+    "kcal": {
+     "token": "4.184d3",
+     "lines": [
+      618,
+      2713
+     ],
+     "bits": "40b0580000000000",
+     "digits": "4.1840000000000000E+003"
+    }
+   },
+   "exp6": {
+    "repulsion": {
+     "token": "1.84d5",
+     "lines": [
+      979
+     ],
+     "bits": "4106760000000000",
+     "digits": "1.8400000000000000E+005"
+    },
+    "exponent": {
+     "token": "12.d0",
+     "lines": [
+      980,
+      999
+     ],
+     "bits": "4028000000000000",
+     "digits": "1.2000000000000000E+001"
+    },
+    "dispersion": {
+     "token": "2.25d0",
+     "lines": [
+      982
+     ],
+     "bits": "4002000000000000",
+     "digits": "2.2500000000000000E+000"
+    },
+    "well": {
+     "token": "1.1195d0",
+     "lines": [
+      621,
+      2716
+     ],
+     "bits": "3ff1e978d4fdf3b6",
+     "digits": "1.1194999999999999E+000"
+    }
+   },
+   "scale": {
+    "distance": {
+     "token": "0.98",
+     "lines": [
+      158
+     ],
+     "bits": "3fef5c28f5c28f5c",
+     "digits": "9.7999999999999998E-001"
+    },
+    "energy": {
+     "token": "0.81",
+     "lines": [
+      159
+     ],
+     "bits": "3fe9eb851eb851ec",
+     "digits": "8.1000000000000005E-001"
+    }
+   }
+  },
+  "n2": {
+   "mmff": {
+    "alpha": {
+     "token": "1.739688487d0",
+     "lines": [
+      216
+     ],
+     "bits": "3ffbd5c3984e4896",
+     "digits": "1.7396884870000000E+000"
+    },
+    "N": {
+     "token": "5.918d0",
+     "lines": [
+      217
+     ],
+     "bits": "4017ac083126e979",
+     "digits": "5.9180000000000001E+000"
+    },
+    "A": {
+     "token": "3.1781544d0",
+     "lines": [
+      218
+     ],
+     "bits": "40096cdc36cd1ba7",
+     "digits": "3.1781543999999999E+000"
+    },
+    "G": {
+     "token": "1.16175013d0",
+     "lines": [
+      219
+     ],
+     "bits": "3ff296874de79479",
+     "digits": "1.1617501299999999E+000"
+    }
+   },
+   "combining": {
+    "B": {
+     "token": "0.2d0",
+     "lines": [
+      225
+     ],
+     "bits": "3fc999999999999a",
+     "digits": "2.0000000000000001E-001"
+    },
+    "beta": {
+     "token": "12.d0",
+     "lines": [
+      226
+     ],
+     "bits": "4028000000000000",
+     "digits": "1.2000000000000000E+001"
+    },
+    "prefactor": {
+     "token": "181.16d0",
+     "lines": [
+      615,
+      2891
+     ],
+     "bits": "4066a51eb851eb85",
+     "digits": "1.8116000000000000E+002"
+    },
+    "kcal": {
+     "token": "4.184d3",
+     "lines": [
+      621,
+      2897
+     ],
+     "bits": "40b0580000000000",
+     "digits": "4.1840000000000000E+003"
+    }
+   },
+   "exp6": {
+    "repulsion": {
+     "token": "1.84d5",
+     "lines": [
+      1119
+     ],
+     "bits": "4106760000000000",
+     "digits": "1.8400000000000000E+005"
+    },
+    "exponent": {
+     "token": "12.d0",
+     "lines": [
+      1120,
+      1141
+     ],
+     "bits": "4028000000000000",
+     "digits": "1.2000000000000000E+001"
+    },
+    "dispersion": {
+     "token": "2.25d0",
+     "lines": [
+      1122
+     ],
+     "bits": "4002000000000000",
+     "digits": "2.2500000000000000E+000"
+    },
+    "well": {
+     "token": "1.1195d0",
+     "lines": [
+      624,
+      2899
+     ],
+     "bits": "3ff1e978d4fdf3b6",
+     "digits": "1.1194999999999999E+000"
+    }
+   },
+   "scale": {
+    "distance": {
+     "token": "0.76",
+     "lines": [
+      159
+     ],
+     "bits": "3fe851eb851eb852",
+     "digits": "7.6000000000000001E-001"
+    },
+    "energy": {
+     "token": "0.86",
+     "lines": [
+      160
+     ],
+     "bits": "3feb851eb851eb85",
+     "digits": "8.5999999999999999E-001"
+    }
+   }
+  }
+ }
+}

@@ -91,10 +91,10 @@ TABLE_REFUSALS = {
                       "mobcal run writes it"),
     "other gas": (_table("n2"), "parameters.tab is a table for N2; this program is for He"),
     "magic": (_table("he", _line(0, "MOBCAL-LJ", "MOBCAL-XX")),
-              "parameters.tab is not a MOBCAL-LJ 1 table"),
+              "parameters.tab is not a MOBCAL-LJ 1 or MOBCAL-EXP6 1 table"),
     "rendered format": (_table("he", _line(0, "MOBCAL-LJ 1 ", "MOBCAL-LJ 2 ")),
-                        "parameters.tab is not a MOBCAL-LJ 1 table"),
-    "empty": ("", "parameters.tab is not a MOBCAL-LJ 1 table"),
+                        "parameters.tab is not a MOBCAL-LJ 1 or MOBCAL-EXP6 1 table"),
+    "empty": ("", "parameters.tab is not a MOBCAL-LJ 1 or MOBCAL-EXP6 1 table"),
     "kind": (_table("he", _line(1, "8 8 8 8", "8 2 8 8")),
              "parameters.tab declares a kind of   2 bytes; 4 or 8 are read"),
     "rows over": (_table("he", lambda ls: ls[:2] + ["101"]

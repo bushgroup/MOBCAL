@@ -543,6 +543,8 @@ c
       common/trajectory/sw1,sw2,dtsf1,dtsf2,cmin,ifail,ifailc,inwr
       common/angles/theta,phi,gamma
       common/xrandom/i1,i2,i3,i4,i5,i6
+      common/exp6/e6alph,e6n,e6a,e6g,e6b,e6beta,e6pre,e6kcal,
+     ?e6rep,e6exp,e6dis,e6well,distsca,enersca,ipot
 c
       write(8,603) filen1
   603 format(1x,'input file name = ',a30)
@@ -635,6 +637,19 @@ c      if(dchar.eq.'calc') write(8,615) tcharge,acharge
       if(dchar.ne.'none') write(8,615) tcharge,acharge
   615 format(1x,'total charge =',1pe11.4,/1x,
      ?'total absolute charge =',e11.4)
+c
+c     an exp-6 table (ipot = 2, mobcal_ljread.inc) gives no atom a
+c     parameter by its mass: under it the pair parameters come from
+c     the MMFF94 constants each atom carries in the input, which this
+c     version of the program does not combine, so the run stops here
+c
+      if(ipot.eq.2) then
+      write(8,660)
+  660 format(1x,'parameters.tab is a MOBCAL-EXP6 1 table; this ',
+     ?'version of the program reads it and does not compute with it')
+      close (8)
+      stop 1
+      endif
 c
       do 2020 iatom=1,inatom
       call ljparm(imass(iatom),xe,itest,xmass(iatom),eolj(iatom),

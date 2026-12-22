@@ -12,6 +12,13 @@ c     numbers are the 2012 numbers: every token is converted by the
 c     kind the 2012 source gave it, and each quantity is evaluated
 c     term for term as the 2012 statement evaluated it.
 c
+c     Since 2026-12 the same file may instead be an exp-6 table, the
+c     constants of the MMFF94/exp-6 programs of 2017 and 2018: its
+c     first line says which it is, and LJREAD sets ipot from it, 1 for
+c     an element table and the 12-6 potential of 2012, 2 for an exp-6
+c     table. Nothing an element table gives a 2012 calculation is
+c     read or evaluated differently for that.
+c
 c     This file is included by mobcal_He.f and mobcal_N2.f.
 c
 c     ***************************************************************
@@ -31,17 +38,32 @@ c     name and hash are printed to the screen; the output file gains
 c     no line. A table that is missing, not of this format, for the
 c     other gas, or longer than ltab rows is refused with status 1.
 c
+c     An exp-6 table has the header MOBCAL-EXP6 1 with the same gas,
+c     set and hash, and no element rows: four lines of tokens follow,
+c     the MMFF94 constants of the gas (alpha, N, A, G), the constants
+c     of the MMFF94 combining rules (B, beta, the prefactor of the
+c     well depth, joules per kcal), the constants of the exp-6 term of
+c     MM3 (the prefactors of the repulsion and the dispersion with the
+c     exponent between them, and the factor the well depth is divided
+c     by), and the two scale factors, distance and energy. Every token
+c     is the literal the 2017 or 2018 source spelled, or the factor
+c     its command line carried, read as text and converted to double
+c     precision, the kind those programs gave every one of them. They
+c     go to the common block exp6, and the table is left with no row.
+c
       implicit double precision (a-h,m-z)
       character*2 gas
       parameter (ltab=100)
       common/ljtable/xmtab(ltab),eptab(ltab),rotab(ltab),rhtab(ltab),
      ?itab,ktab(ltab)
+      common/exp6/e6alph,e6n,e6a,e6g,e6b,e6beta,e6pre,e6kcal,
+     ?e6rep,e6exp,e6dis,e6well,distsca,enersca,ipot
       character*16 magic
       character*2 tgas
       character*60 tname
       character*64 thash
       character*32 tok(4)
-      dimension ikind(4),val(4)
+      dimension ikind(4),val(4),e6(14)
       real s4
 c
       open(21,file='parameters.tab',status='old',iostat=ios)
@@ -55,10 +77,16 @@ c
       endif
 c
       read(21,*,iostat=ios) magic,ifmt,tgas,tname,thash
-      if(ios.ne.0.or.magic.ne.'MOBCAL-LJ'.or.ifmt.ne.1) then
+      ipot=0
+      if(ios.eq.0.and.ifmt.eq.1) then
+      if(magic.eq.'MOBCAL-LJ') ipot=1
+      if(magic.eq.'MOBCAL-EXP6') ipot=2
+      endif
+      if(ipot.eq.0) then
       write(8,602)
       write(6,602)
-  602 format(1x,'parameters.tab is not a MOBCAL-LJ 1 table')
+  602 format(1x,'parameters.tab is not a MOBCAL-LJ 1 or ',
+     ?'MOBCAL-EXP6 1 table')
       close (8)
       stop 1
       endif
@@ -69,6 +97,42 @@ c
      ?'; this program is for ',a2)
       close (8)
       stop 1
+      endif
+c
+c     an exp-6 table: four lines of 4, 4, 4 and 2 tokens, each read as
+c     text and converted to double precision
+c
+      if(ipot.eq.2) then
+      ie=0
+      do 45 il=1,4
+      jt=4
+      if(il.eq.4) jt=2
+      read(21,*,iostat=ios) (tok(j),j=1,jt)
+      if(ios.ne.0) goto 91
+      do 40 j=1,jt
+      ie=ie+1
+      read(tok(j),*,iostat=ios) e6(ie)
+      if(ios.ne.0) goto 91
+   40 continue
+   45 continue
+      close (21)
+      e6alph=e6(1)
+      e6n=e6(2)
+      e6a=e6(3)
+      e6g=e6(4)
+      e6b=e6(5)
+      e6beta=e6(6)
+      e6pre=e6(7)
+      e6kcal=e6(8)
+      e6rep=e6(9)
+      e6exp=e6(10)
+      e6dis=e6(11)
+      e6well=e6(12)
+      distsca=e6(13)
+      enersca=e6(14)
+      itab=0
+      l=60
+      goto 30
       endif
 c
       read(21,*,iostat=ios) (ikind(j),j=1,4)
@@ -152,6 +216,13 @@ c
    90 write(8,607)
       write(6,607)
   607 format(1x,'parameters.tab cannot be read as a MOBCAL-LJ 1 ',
+     ?'table')
+      close (8)
+      stop 1
+c
+   91 write(8,608)
+      write(6,608)
+  608 format(1x,'parameters.tab cannot be read as a MOBCAL-EXP6 1 ',
      ?'table')
       close (8)
       stop 1

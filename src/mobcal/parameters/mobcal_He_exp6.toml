@@ -1,0 +1,59 @@
+# The exp-6 table of the MMFF94/exp-6 helium program of 2017: the constants that program
+# compiled in and the two scale factors its command line carried. mobcal.parameters.exp6
+# reads, checks and renders it, and pins this file by its SHA-256. It is a second kind of
+# table beside the element tables (mobcal_He.toml): the model has no row per element, because
+# every atom brings its own MMFF94 parameters in the input file.
+#
+# Source: mobcal_MMFF_Exp6_helium.f of the release kept as distributed at
+# https://github.com/bushgroup/MOBCAL-2018, tag v1.0; the line of each literal is given
+# beside it. The method is Lee, Davidson, Bush and Kim, Analyst 2017, 142, 4289-4298.
+#
+# Every number is a string holding the Fortran literal exactly as that source spells it, and
+# tests/test_exp6.py holds each one to the source, token for token and, read back through the
+# program, bit for bit. Do not tidy a literal (4.40d0 into 4.4d0, 12.d0 into 12.0d0). Every
+# literal is double precision, spelled with a d exponent, and the program reads each token
+# into double precision.
+#
+# [mmff]: the MMFF94 van der Waals constants of the gas atom, which the MMFF94 rules combine
+# with the alpha, N, A and G of each atom of the ion.
+#   alpha  polarizability, A^3; the source: "1.385a0^3 in [JACS, 1992] converted to angstrom^3"
+#   N      Slater-Kirkwood effective number of valence electrons
+#   A, G   scale factors of the minimum-energy separation and of the well depth
+# [combining]: the constants of the MMFF94 combining rules as the source writes them.
+#   B, beta    R*ij = 0.5 (R*ii + R*jj) (1 + B (1 - exp(-beta gamma^2)))
+#   prefactor  eps_ij = prefactor G_i G_j alpha_i alpha_j
+#                       / ((sqrt(alpha_i / N_i) + sqrt(alpha_j / N_j)) R*ij^6), kcal/mol
+#   kcal       joules per kcal; with the Avogadro constant of the program, kcal/mol to J
+# [exp6]: the exp-6 term of MM3, V = eps (repulsion exp(-exponent R) - dispersion R^-6) with
+# R = r / R*ij, and the factor the well depth is divided by so that the minimum of V is -eps.
+# [scale]: the two factors applied after combining, distance to R*ij and energy to eps_ij.
+# The 2017 program read them from its command line into double precision, so they are
+# spelled as a command line carried them, with or without a d exponent. These are the
+# published helium values (the paper's Table S9).
+
+format = 1
+name = "MOBCAL 2018 helium"
+gas = "He"
+form = "exp6"
+
+[mmff]
+alpha = "0.205236d0"    # line 216
+N = "1.42d0"            # line 217
+A = "4.40d0"            # line 218
+G = "1.209d0"           # line 219
+
+[combining]
+B = "0.2d0"             # line 224
+beta = "12.d0"          # line 225
+prefactor = "181.16d0"  # lines 612 and 2707
+kcal = "4.184d3"        # lines 618 and 2713
+
+[exp6]
+repulsion = "1.84d5"    # line 979
+exponent = "12.d0"      # lines 980 and 999
+dispersion = "2.25d0"   # line 982
+well = "1.1195d0"       # lines 621 and 2716
+
+[scale]
+distance = "0.98"
+energy = "0.81"

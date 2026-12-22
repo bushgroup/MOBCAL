@@ -19,3 +19,18 @@ bit, and the probe outputs must match byte for byte, except the second coordinat
 Since 2026-10-23 the programs print the atom count in a wider field and the q1st column divided
 by the number of cycles (four times what these files show; `fortran/README.md`, Changes), so the
 outputs are compared through `gate.underived`, which allows those two differences and no other.
+
+## The literals of the exp-6 tables
+
+`exp6_2018.json` is the record `tests/test_exp6.py` holds the two exp-6 tables to
+(`src/mobcal/parameters/mobcal_He_exp6.toml`, `mobcal_N2_exp6.toml`). For each of the two
+programs of [bushgroup/MOBCAL-2018](https://github.com/bushgroup/MOBCAL-2018) at `v1.0`, with
+the SHA-256 of its source, it gives the twelve literals the table carries as the source spells
+them, each with the lines it stands on, and the two scale factors as the published
+calculations passed them on the command line. Beside each is its 64-bit pattern and its value
+at 17 significant digits from a program that assigns the literal to a double precision
+variable as the source does, or reads the factor from a `character(30)` by a list-directed
+internal read as the source's main program reads its command line, captured on 2026-12-21
+with MSYS2 gfortran 16.2.0 under the recorded flags on Windows 11. The tokens of the tables
+must equal the literals character for character, and the rendered table read back through the
+programs' own reader must give the patterns, bit for bit.
