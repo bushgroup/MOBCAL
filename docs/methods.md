@@ -1,22 +1,24 @@
 # Methods
 
-A method is everything a calculation depends on except its input: the buffer gas, the element
-table, the random number generator, and the six run settings, i.e., the temperature and the five
+A method is everything a calculation depends on except its input: the buffer gas, the table of the
+potential, the random number generator, and the six run settings, i.e., the temperature and the five
 sampling counts ([The run settings](settings.md)). A method file other than a shipped one may
 also carry a seed. **Method** in the window and `mobcal run --method` choose a method, and every
 run records the method it used, so a cross section can be traced to the calculation that gave
 it. A batch runs one method, and so one gas; helium and nitrogen are two batches, which the queue
 of the window or two commands run one after the other.
 
-## The five shipped methods
+## The seven shipped methods
 
-| Key | Name in the window | Gas | Element table | Generator | Settings |
+| Key | Name in the window | Gas | Table | Generator | Settings |
 |---|---|---|---|---|---|
 | `2012-he` | **MOBCAL 2012 (He)** | helium | 2012 | RANLUX | 2012 |
 | `2012-n2` | **MOBCAL 2012 (N2)** | nitrogen | 2012 | RANLUX | 2012 |
 | `2012-philox-he` | **MOBCAL 2012 with Philox (He)** | helium | 2012 | Philox4x32-10 | 2012 |
 | `2012-philox-n2` | **MOBCAL 2012 with Philox (N2)** | nitrogen | 2012 | Philox4x32-10 | 2012 |
 | `2000-he` | **MOBCAL 2000 (He)** | helium | 2000 | RANLUX | 298 K, `imp` 25 |
+| `2018-he` | **MOBCAL 2018 (He)** | helium | 2018, exp-6 | RANLUX | 298 K, `imp` 100 |
+| `2018-n2` | **MOBCAL 2018 (N2)** | nitrogen | 2018, exp-6 | RANLUX | 298 K, `imp` 50 |
 
 The 2012 settings are 301 K, `imp` 1,000, `itn` 10, `inp` 40, `inum` 250,000, and `inor` 30.
 `2012-he` and `2012-n2` are the calculation of the 2012 release, which at the 2012 seed
@@ -26,6 +28,10 @@ run, i.e., one calculation run as several processes, equals the serial run by co
 ([Random numbers](random-numbers.md)); `2012-philox-he` is the default of `mobcal run` and of
 the first launch of the window. `2000-he` is the calculation of the 2000 helium release of the
 Jarrold group ([Reproducing MOBCAL 2000](mobcal-2000.md)), which has no nitrogen form.
+
+`2018-he` and `2018-n2` are the calculations of the MMFF94/exp-6 programs of 2017 and 2018
+([The MMFF94/exp-6 methods](mobcal-2018.md)). They use another potential, and they take the mass and
+the MMFF94 parameters of every atom from the ion, so an ion that does not carry them is refused.
 
 In the window, choosing a method fills every field of the form, and a field changed afterwards
 shows the method as Custom ([The window](window.md#method-basics-and-advanced)). From a terminal,
@@ -53,7 +59,7 @@ was added is removed from the list at the next launch, with a message that names
 why, and loading it again adds it as it is now.
 
 A method file is JSON, named `NAME.method.json`, and **File ▸ Save method…** gives that ending
-to whatever name is typed. The five shipped methods are files of the same form, under
+to whatever name is typed. The seven shipped methods are files of the same form, under
 `src/mobcal/methods/` in the source code. The format is named `ccs-method`, for the collision
 cross section a calculation gives rather than for this program, and this page specifies version
 1. A method saved from **MOBCAL 2012 with Philox (He)** with the temperature changed reads as
@@ -99,7 +105,7 @@ The file has two parts. The core, every key but `mobcal`, is what a method of an
 computes cross sections has: the format and its version, the name, a description, the gas by
 formula (`He` or `N2`), the temperature in kelvin, and a seed. The `mobcal` block holds what
 only the calculation of this program has: the random number generator (`philox` or `ranlux`),
-the five sampling counts, and the element table. Every key is required except `description` and
+the five sampling counts, and the table of the potential. Every key is required except `description` and
 `seed`, in the core and in the block alike, and a key the format does not have is refused by
 name.
 
@@ -172,12 +178,22 @@ table** as the name of the table followed by "(in the method)". To change a tabl
 file and save the method again; rows edited in the method file itself no longer hash to
 `rows_sha256` and are refused.
 
+### An exp-6 table in a method
+
+The `parameters` of `2018-he` and `2018-n2`, and of any method saved with an exp-6 table, hold the
+constants of that potential in place of element rows. Its `form` is `exp6`, and four objects hold
+the constants, `mmff`, `combining`, `exp6`, and `scale`, as in the TOML file ([The exp-6
+tables](parameters.md#the-exp-6-tables)). `sha256`, `rows_sha256`, and `shipped` have the meaning
+given above. The parameters of the atoms are not part of the method, because they belong to the
+ion. This form was added to version 1 of the format after version 2.2.1 of MOBCAL, and an earlier
+version of MOBCAL refuses a method that carries it.
+
 ### The schema
 
 The format is also published as a JSON Schema,
 [`src/mobcal/methods/method.schema.json`](../src/mobcal/methods/method.schema.json), for other
 programs and for editors that check a file as it is typed. The schema checks every key, its type,
-and its bounds, those of the element table included. Loading a method also checks what the
+and its bounds, those of either table included. Loading a method also checks what the
 schema cannot express:
 
 - of the element table, that every number is spelled with the kind its column declares and is

@@ -34,7 +34,7 @@ TUTORIALS = {"win32": "tutorial-windows.md", "darwin": "tutorial-macos.md",
 ORDER = (*TUTORIALS.values(), "window.md", "install.md", "command-line.md", "ion-file.md",
          "import.md", "qm.md", "methods.md", "parameters.md", "settings.md", "random-numbers.md",
          "results-folder.md", "result-file.md", "large-ions.md", "cluster.md", "mobcal-2012.md",
-         "mobcal-2000.md")
+         "mobcal-2000.md", "mobcal-2018.md")
 
 
 @dataclass(frozen=True)

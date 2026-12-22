@@ -85,7 +85,7 @@ right. At the first launch the method is **MOBCAL 2012 with Philox (He)**, the c
    fixes the seed and the programs give the same digits on Windows, macOS, and Linux. They differ
    from the 2012 values, 55.402, 61.075, and 63.473 Å², because the 2012 release drew its random
    numbers from another generator; the self-check below reproduces those
-   ([Methods](methods.md#the-five-shipped-methods)).
+   ([Methods](methods.md#the-seven-shipped-methods)).
 5. Choose **Copy methods text** and paste into TextEdit or a word processor. The paragraph
    describes the run from its record, i.e., the program and version, the method, the gas, the
    element table, the temperature, the trajectory counts, the generator, and the seed, and lists

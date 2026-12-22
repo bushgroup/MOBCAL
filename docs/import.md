@@ -1,11 +1,10 @@
 # Importing a structure and its charges
 
 The programs read an ion from a `.mfj` file, which gives, for every atom, its x, y, and z
-coordinates, the integer key of its element, and a partial charge. The 12-6 model needs nothing
-else from a structure: no atom types, no bonds, and no force-field labels. The exp-6 model needs a
-mass and four MMFF94 parameters for each atom as well
-([below](#mmff94-types-and-parameters)). `ccs-ion import` writes an
-ion file, `X.ion.json` ([The ion file](ion-file.md)), from an ORCA output, a Gaussian output, or
+coordinates, the integer key of its element, and a partial charge. The methods with the 12-6
+potential need nothing else from a structure: no atom types, no bonds, and no force-field labels.
+The exp-6 methods, `2018-he` and `2018-n2`, need a mass and four MMFF94 parameters for each atom as
+well ([below](#mmff94-types-and-parameters)). `ccs-ion import` writes an ion file, `X.ion.json` ([The ion file](ion-file.md)), from an ORCA output, a Gaussian output, or
 an `.xyz` file, with the charges you name, or from a `.mfj`, with its own charges
 ([below](#a-mfj-as-the-source)). The ion file carries the record of where every number came
 from. From an output or an `.xyz` file, the ion file has one conformer, coordinates in ångström,
@@ -243,9 +242,9 @@ input in `equal` mode keeps that mode, with the meaning each program gives it
 
 ## MMFF94 types and parameters
 
-The exp-6 potential of the 2018 programs takes the mass of each atom and its four MMFF94 van der
-Waals parameters α, N, A, and G. The 12-6 methods use none of them. An ion file provides them in one
-of two ways:
+The methods `2018-he` and `2018-n2` take the mass of each atom and its four MMFF94 van der Waals
+parameters α, N, A, and G from the ion ([The MMFF94/exp-6 methods](mobcal-2018.md)). The other methods
+use none of them. An ion file provides them in one of two ways:
 
 - as given, in the columns `masses`, `mmff94_alpha`, `mmff94_n`, `mmff94_a`, and `mmff94_g`, which an
   import from a nine-column `.mfj` of either layout writes;
@@ -268,7 +267,17 @@ An ion is refused, by the number of the atom, when a type is not in the tables o
 another element, or when a mass or a parameter is not positive. An atom with α = 0 has no potential
 well, and the trajectories near it do not conserve energy [1]. An ion with some of the four parameter
 columns and not the others is refused as well, and so is an ion with neither the parameters nor the
-types.
+types. A `.mfj` in the layout of the 2018 programs runs under these methods as it is, and a `.mfj` in
+the 2012 layout, which holds no parameters, is refused.
+
+A run writes the nine-column `.mfj` of the 2018 programs from the ion file and keeps it in the run
+directory. To write that file for another program,
+
+```
+ccs-ion export choline_key.ion.json --parameters 2018
+```
+
+gives it as `choline_key.mfj`. It is the same for both gases.
 
 1. Lee, J. W.; Davidson, K. L.; Bush, M. F.; Kim, H. I. *Analyst* 2017, 142, 4289-4298.
    https://doi.org/10.1039/c7an01276d
@@ -280,6 +289,11 @@ The key of each atom is the key its element has in the element table of each gas
 runs in both gases. An element a table lacks is refused, naming the gas and what the table holds.
 The helium table has no phosphorus, so an ion with phosphorus imports only with `--gas n2`. The
 import adds no element to either table.
+
+The exp-6 methods need no element row, so for them `--mmff94` checks instead that each element has an
+MMFF94 type. An ion with chlorine, bromine, or iodine, which neither element table holds, imports
+with `--mmff94` and runs under `2018-he` and `2018-n2` alone. The window makes this check by itself
+when an exp-6 method is chosen. The record of such an import names no element table.
 
 ## What is refused
 
@@ -297,7 +311,7 @@ import adds no element to either table.
 - charges that sum to more than 0.001 e from the net charge;
 - no net charge for `uniform` or `column` from an `.xyz`, or a `--net-charge` that disagrees
   with the output;
-- an element not in the table of a gas asked for;
+- an element not in the table of a gas asked for, or, with `--mmff94`, one without an MMFF94 type;
 - more than 200,000 atoms, the bound the programs are built with;
 - an `.xyz` with more than one frame, a charge on some atoms but not all, or a line that is not
   an element symbol and three coordinates;

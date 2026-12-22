@@ -4,12 +4,13 @@
 
 MOBCAL calculates the collision cross section of an ion in helium or in nitrogen by the
 trajectory method, and in helium by the projection approximation and the exact hard-sphere method
-as well. Version 2 runs the models of two releases of MOBCAL as reference methods: the 2012
+as well. Version 2 runs the models of three releases of MOBCAL as reference methods: the 2012
 release (Campuzano et al., *Anal. Chem.* 2012, 84, 1026), whose two Fortran programs it keeps,
-with every change since counted line by line in [`fortran/README.md`](fortran/README.md), and the
+with every change since counted line by line in [`fortran/README.md`](fortran/README.md), the
 2000 helium release of the Jarrold group (Mesleh et al., *J. Phys. Chem.* 1996, 100, 16082;
 Shvartsburg and Jarrold, *Chem. Phys. Lett.* 1996, 261, 86), from which the 2012 helium program
-was made. The test suite reproduces the reference cross sections of both releases on Windows,
+was made, and the MMFF94/exp-6 programs of 2017 and 2018 (Lee et al., *Analyst* 2017, 142, 4289 and
+2018, 143, 1786). The test suite reproduces reference cross sections of all three on Windows,
 macOS, and Linux on every change. The Python package around the programs gives them a window and
 a command line, and is distributed for Windows, macOS, and Linux as a program that runs without a
 Fortran compiler and without Python. It runs many calculations at once on the cores of a
@@ -76,7 +77,7 @@ The guide is the pages of [`docs/`](docs/), which the window shows under **Help 
   Gaussian output, an `.xyz` file, or a `.mfj`.
 - [Running the quantum chemistry for an import](docs/qm.md): ORCA and Gaussian inputs, and how
   much the choice of charges moves the cross section.
-- [Methods](docs/methods.md): the five shipped methods and the method file, `NAME.method.json`.
+- [Methods](docs/methods.md): the seven shipped methods and the method file, `NAME.method.json`.
 - [The element tables](docs/parameters.md): the parameters of each element in each gas.
 - [The run settings](docs/settings.md): the temperature and the five sampling counts.
 - [Random numbers](docs/random-numbers.md): the two generators and the seed.
@@ -87,9 +88,11 @@ The guide is the pages of [`docs/`](docs/), which the window shows under **Help 
   run.
 - [Reproducing MOBCAL 2012](docs/mobcal-2012.md) and [Reproducing MOBCAL
   2000](docs/mobcal-2000.md): the commands, and the comparison with the outputs of each release.
+- [The MMFF94/exp-6 methods of 2017 and 2018](docs/mobcal-2018.md): what they need of an ion, how
+  they compare with the published values, and what to cite.
 - [`fortran/README.md`](fortran/README.md): every change to the Fortran since 2012.
 
-## The 2000 and 2012 releases and this version
+## The 2000, 2012, and 2018 releases and this version
 
 A run under the default method, `2012-philox-he`, or under its counterpart in nitrogen,
 `2012-philox-n2`, uses the 2012 element table of the gas, the 2012 temperature and sampling
@@ -135,6 +138,22 @@ not in the value. The test suite makes this comparison on Windows, macOS, and Li
 50 coordinate sets on every change and all of them weekly ([What the tests
 hold](docs/mobcal-2012.md#what-the-tests-hold)).
 
+The MMFF94/exp-6 programs of 2017 (helium) and 2018 (nitrogen) are a branch of the same lineage.
+They replace the 12-6 Lennard-Jones term with an exp-6 term and give each atom the parameters of its
+MMFF94 atom type, which the ion must carry. The methods `2018-he` and `2018-n2` are their
+calculations, with the published scale factors, 298 K, and 100 or 50 trajectories per block:
+
+```
+mobcal run choline_2018.mfj --method 2018-he --seeds 1000
+mobcal run choline_2018.mfj --method 2018-n2 --seeds 1000
+```
+
+On `choline_2018.mfj`, choline with those parameters (`tests/data/ion/`), these report the values of
+the two programs, 55.735 Å² in helium and 117.14 Å² in nitrogen. The test suite makes the comparison
+in helium on every change and in nitrogen weekly. [The MMFF94/exp-6
+methods](docs/mobcal-2018.md) describes the comparison with the published cross sections, and why a
+value from `2018-n2` needs its charge scheme stated.
+
 The 2012 release is kept as published at
 [bushgroup/MOBCAL-2012](https://github.com/bushgroup/MOBCAL-2012), the 2000 helium release as
 distributed at [bushgroup/MOBCAL-2000](https://github.com/bushgroup/MOBCAL-2000), and the
@@ -179,7 +198,8 @@ The repository holds:
 Any research that uses this code or the included Lennard-Jones parameters should reference [1],
 and research that uses version 2 of the code should also reference [5]. Calculations under the
 method `2000-he`, which uses the element table of the 2000 release, should also reference [2] and
-[4].
+[4], those under `2018-he` should also reference [6], and those under `2018-n2` should also
+reference [7].
 
 1. Campuzano, I.; Bush, M. F.; Robinson, C. V.; Beaumont, C.; Richardson, K.; Kim, H.; Kim, H. I.
    Structural Characterization of Drug-like Compounds by Ion Mobility Mass Spectrometry:
@@ -197,8 +217,14 @@ method `2000-he`, which uses the element table of the 2000 release, should also 
    and Reproducible Reference Methods for Calculating Collision Cross Sections: MOBCAL 2.
    *ChemRxiv* 2026. https://doi.org/10.26434/chemrxiv.15014527/v1
 
-Calculations made with the MMFF94/exp-6 programs of 2017 and 2018 should reference the two papers
-that their repository, [bushgroup/MOBCAL-2018](https://github.com/bushgroup/MOBCAL-2018), lists.
+6. Lee, J. W.; Davidson, K. L.; Bush, M. F.; Kim, H. I. Collision Cross Sections and Ion
+   Structures: Development of a General Calculation Method via High-Quality Ion Mobility
+   Measurements and Theoretical Modeling. *Analyst* 2017, 142, 4289-4298.
+   https://doi.org/10.1039/c7an01276d
+7. Lee, J. W.; Lee, H. H. L.; Davidson, K. L.; Bush, M. F.; Kim, H. I. Structural Characterization
+   of Small Molecular Ions by Ion Mobility Mass Spectrometry in Nitrogen Drift Gas: Improving the
+   Accuracy of Trajectory Method Calculations. *Analyst* 2018, 143, 1786-1796.
+   https://doi.org/10.1039/c8an00270c
 
 ## License
 

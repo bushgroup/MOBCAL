@@ -11,10 +11,11 @@ number has changed: every value in the two files is the literal the 2012 source 
 for character, and the test suite holds each file to the source row for row. These two tables are
 the default for every run. Beside them the package ships a second helium table, the eight rows of
 the 2000 release of the Jarrold group, from which the 2012 helium program was made, as a named
-alternate that a run uses only when asked to.
+alternate that a run uses only when asked to, and for each gas a table of a second kind, the
+constants of the exp-6 potential of 2017 and 2018.
 
 This page describes the file format (format 1), the table the package renders from it, the 2000
-helium set, the table a method file carries, and how a run names its table and records which one
+helium set, the exp-6 tables, the table a method file carries, and how a run names its table and records which one
 it used.
 
 ## Why every number is a string
@@ -198,6 +199,29 @@ are 301 K and `imp = 1000`, and those two numbers are run settings, not part of 
 ([The run settings](settings.md)). The method **MOBCAL 2000 (He)**, `--method 2000-he`, sets the
 table and both settings, and [Reproducing MOBCAL 2000](mobcal-2000.md) gives the command for the
 example of the release and compares the output with its reference.
+
+## The exp-6 tables
+
+The MMFF94/exp-6 programs of 2017 and 2018 have no row for each element, because the ion carries the
+parameters of each atom ([The MMFF94/exp-6 methods](mobcal-2018.md)). Their tables,
+`mobcal_He_exp6.toml` and `mobcal_N2_exp6.toml`, are the set `2018`, and each holds the fourteen
+numbers the potential needs besides:
+
+| Table | Keys | What they are |
+|---|---|---|
+| `[mmff]` | `alpha`, `N`, `A`, `G` | the MMFF94 parameters of the gas |
+| `[combining]` | `B`, `beta`, `prefactor`, `kcal` | the constants of the MMFF94 combining rules, and the joules in a kilocalorie |
+| `[exp6]` | `repulsion`, `exponent`, `dispersion`, `well` | the constants of the exp-6 term |
+| `[scale]` | `distance`, `energy` | the factors on r\* and on ε, 0.98 and 0.81 in helium and 0.76 and 0.86 in nitrogen |
+
+`format`, `name`, and `gas` are as in an element table, and `form` is `exp6`. Every number is again a
+string that holds the literal of the source. The first twelve are double precision and must be
+spelled with a `d` exponent. The scale factors, which those programs read from the command line, may
+be spelled with or without one. The rendered table has the same name, `parameters.tab`, and its
+first line begins `MOBCAL-EXP6 1`, from which the program takes the potential.
+
+To try other scale factors, copy one of the two files, change `[scale]`, and run the copy with
+`--parameters` or **Other file…**. The run records `custom` and the SHA-256 of the copy.
 
 ## The table inside a method
 

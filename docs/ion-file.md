@@ -193,10 +193,10 @@ column without its declaration, is refused.
 
 Only `charges` enters a calculation with the 12-6 potential. The program weighs each atom by the mass its element table
 gives the element of that atom, so a `masses` column is a record of the source file, and the
-`.mfj` written from the ion file never takes the mass or key of an atom from it. The MMFF94
+`.mfj` written for such a calculation never takes the mass or key of an atom from it. The MMFF94
 columns and the masses hold what a nine-column `.mfj` carries, whether written for MobCal-MPI or for
 the 2018 MMFF94 programs, so that such a file read as an import source loses nothing. A calculation
-with the exp-6 potential takes the masses and α, N, A, and G from these columns, or looks them up from
+with the exp-6 potential ([The MMFF94/exp-6 methods](mobcal-2018.md)) takes the masses and α, N, A, and G from these columns, or looks them up from
 `mmff94_types` ([MMFF94 types and parameters](import.md#mmff94-types-and-parameters)). An MMFF94 type
 is a number from 1 to 99 and not the type number of a Tinker file. The `source` of `mmff94_types`
 names what assigned the types, and the `source` of a parameter column says whether its values were
@@ -275,9 +275,10 @@ named from its mass. The masses become the `masses` column and α, N, A, and G b
 the source as its `source`; the charge column and the charge mode are kept as for a file in the
 layout the program reads. Line 6 and the run line of the source are kept as written under
 `import.source.line_6` and `import.source.run_line`, with `MobCal-MPI` as the program, and
-`correction_factor` is 1. The `.mfj` written from such an ion file has five fields per atom,
-with element keys from the table of the run, so the masses and the MMFF94 parameters inform the
-record and move no number a calculation computes.
+`correction_factor` is 1. Under a method with an element table, the `.mfj` written from such an
+ion file has five fields per atom, with element keys from that table, so the masses and the
+MMFF94 parameters inform the record and move no number the calculation computes. Under an exp-6
+method it has nine fields per atom, and the masses and parameters enter the calculation.
 
 ## What a reader refuses
 

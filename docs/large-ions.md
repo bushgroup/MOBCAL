@@ -79,6 +79,19 @@ for the estimate, on one 36-core workstation with every core busy (Windows 11, M
 | protein ion from PDB 1UBQ, 1,236 atoms, 5+ | nitrogen | 18 min | 1.2 s | 5.8 days |
 | protein ion from PDB 1BSY, 5,220 atoms, 12+ | helium | 9.2 min | 0.17 s | 19 h |
 
+Under the exp-6 methods each trajectory costs 2 to 3 times as much in the same ion and gas, whereas
+`2018-he` and `2018-n2` run 10 and 20 times fewer of them. The table gives their costs at their own
+settings, measured in the same way on the same workstation in December 2026:
+
+| Ion | Method | Before the first trajectory | Each trajectory | One coordinate set, as one process |
+|---|---|---|---|---|
+| choline, 21 atoms, 1+ | `2018-he` | 1.0 s | 1.2 ms | 51 s |
+| choline, 21 atoms, 1+ | `2018-n2` | 14 s | 22 ms | 7.6 min |
+| fluoxetine, 41 atoms, 1+ | `2018-he` | 1.8 s | 2.1 ms | 86 s |
+| fluoxetine, 41 atoms, 1+ | `2018-n2` | 29 s | 40 ms | 14 min |
+| protein ion from PDB 2MLT, 433 atoms, 4+ | `2018-he` | 29 s | 28 ms | 19 min |
+| protein ion from PDB 2MLT, 433 atoms, 4+ | `2018-n2` | 14 min | 0.80 s | 4.7 h |
+
 In nitrogen the time rises with the charge as well as with the size: on the same workstation,
 choline with every partial charge multiplied by 12 cost 2.8 times as much for each trajectory as
 choline itself.
@@ -219,4 +232,6 @@ to 5,220 atoms in helium and from 21 to 1,236 atoms in nitrogen. It is a guide, 
 a faster or slower machine scales it. It reads the number of atoms and not the charge, and in
 nitrogen it follows the protein ions, so for a singly charged ion of 100 to 1,000 atoms it is 1.25
 to 1.65 times the time the trajectories of the run take. When each process spends a minute or
-more before its first trajectory, the estimate says how long.
+more before its first trajectory, the estimate says how long. For the exp-6 methods the estimate
+comes from the second table, for ions from 21 to 433 atoms, and in nitrogen it is likewise 1.2 to 1.6
+times the time of the trajectories for a singly charged ion of 100 to 300 atoms.

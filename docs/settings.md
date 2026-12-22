@@ -37,7 +37,9 @@ for. The six are `temperature` (K; a number greater than zero), `imp`, `itn`, `i
 single-value options, so `--method mine.method.json --imp 1000` runs the settings of the file
 with `imp` put back. The 2000 helium release ran at 298 K with `imp` 25, and the method
 **MOBCAL 2000 (He)**, `--method 2000-he`, sets both beside the 2000 element table ([Reproducing
-MOBCAL 2000](mobcal-2000.md)).
+MOBCAL 2000](mobcal-2000.md)). The MMFF94/exp-6 programs of 2017 and 2018 also ran at 298 K, with
+`imp` 100 in helium and 50 in nitrogen, and `2018-he` and `2018-n2` set those values
+([The MMFF94/exp-6 methods](mobcal-2018.md)).
 
 The name of the run directory carries each value that differs from 2012, so two runs of one
 input and seed at different settings never share a directory ([The name of a run

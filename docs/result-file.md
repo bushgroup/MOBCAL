@@ -272,7 +272,7 @@ choline reference abandoned 3 of 400,000 and its cross section is the reference 
 | `generator` | `"ranlux"` or `"philox"` ([Random numbers](random-numbers.md)) |
 | `split` | W, the processes the calculation was divided among, or `null` for a serial run |
 | `settings` | the six run settings, `temperature`, `imp`, `itn`, `inp`, `inum`, `inor` ([The run settings](settings.md)) |
-| `parameters` | the element table: `name`, `sha256` of the file, `shipped` ([The element tables](parameters.md)) |
+| `parameters` | the element table, or the exp-6 table: `name`, `sha256` of the file, `shipped` ([The element tables](parameters.md)) |
 | `staged_input` | `name` and `sha256` of the `.mfj` the program read, as named in the run directory |
 | `files` | the names, within the run directory, of the program output (`output`), the run record (`record`), and the program console output (`console_log`) |
 | `summary` | everything else the SUMMARY block prints, typed (below), or `null` exactly when `results` is |

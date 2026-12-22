@@ -36,7 +36,8 @@ second kind, which selects that potential, and since 2026-12-22 they compute wit
 below). Under such a table, with the temperature and the number of trajectories those programs
 compiled in, the random number generator of 2012, and the same seed, each source of this
 directory prints every value the program of 2017 or 2018 for its gas prints for choline, to
-the last digit (`tests/data/mobcal-2018/`). A table of the first kind, which every 2012
+the last digit (`tests/data/mobcal-2018/`). The shipped methods `2018-he` and `2018-n2` are those
+two calculations ([docs/mobcal-2018.md](../docs/mobcal-2018.md)). A table of the first kind, which every 2012
 calculation reads, selects the 12-6 potential of 2012 and reaches none of the statements added
 for the second.
 
@@ -169,5 +170,9 @@ and `mobcal_N2_exp6.toml` for nitrogen, with every number again the literal the 
 `MOBCAL-EXP6 1` on its first line, and the reader takes the potential from that line (Changes,
 above). Under it each atom line of the input carries nine numbers: the coordinates, the mass,
 the charge, and the MMFF94 α, N, A, and G of the atom. The programs take the
-temperature and the sampling counts from `settings.tab` as they do under an element table. No
-command renders this table into a run directory yet.
+temperature and the sampling counts from `settings.tab` as they do under an element table. To
+render this table and the settings of its method into a run directory:
+
+```
+uv run mobcal render-parameters he path/to/run --method 2018-he
+```

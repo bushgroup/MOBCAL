@@ -66,7 +66,7 @@ the runs made from it before are still found complete.
 ## Method, Basics and Advanced
 
 **Method** fills every other field of the form, the gas among them ([Methods](methods.md)). The
-list holds the five shipped methods and, below them, the method files loaded or saved, by name:
+list holds the seven shipped methods and, below them, the method files loaded or saved, by name:
 
 - **MOBCAL 2012 (He)** and **MOBCAL 2012 (N2)**, the calculation of the 2012 release under RANLUX
   ([Reproducing MOBCAL 2012](mobcal-2012.md));
@@ -74,7 +74,11 @@ list holds the five shipped methods and, below them, the method files loaded or 
   settings under Philox4x32-10. The helium one is selected at the first launch, and the method
   last chosen at every later launch;
 - **MOBCAL 2000 (He)**, the calculation of the 2000 helium release of the Jarrold group
-  ([Reproducing MOBCAL 2000](mobcal-2000.md)).
+  ([Reproducing MOBCAL 2000](mobcal-2000.md));
+- **MOBCAL 2018 (He)** and **MOBCAL 2018 (N2)**, the calculations of the MMFF94/exp-6 programs of
+  2017 and 2018. Under them the row of an ion that does not carry the mass and the MMFF94 parameters
+  of every atom says so, its tooltip gives the ways to provide them, and **Add batch** waits until
+  the ion is removed or another method is chosen ([The MMFF94/exp-6 methods](mobcal-2018.md)).
 
 Holding the pointer over a method shows its description, when it has one. A field changed after a
 method is chosen shows the method as Custom, e.g., "Custom (from MOBCAL 2012 (He))", and the runs

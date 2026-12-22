@@ -14,7 +14,8 @@ order, each only when it applies:
 
 - `-ranlux`, when the generator is RANLUX;
 - the element table, when it is not the 2012 table of the gas: `-lj2000` for the 2000 helium
-  table, or `-lj` and the first eight digits of the SHA-256 of any other table;
+  table, `-exp6` for the shipped exp-6 table of the gas, or, for any other table, `-lj` or `-exp6-`
+  and the first eight digits of its SHA-256;
 - each run setting that differs from its 2012 value, in the order temperature, `imp`, `itn`,
   `inp`, `inum`, `inor`, as in `-t298-imp25`.
 

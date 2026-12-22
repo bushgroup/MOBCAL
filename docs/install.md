@@ -109,7 +109,7 @@ marks a stage that fails with `FAIL`, and ends with `self-check passed` or with 
 stages that failed. The stages are:
 
 - the version, and where the copy is installed;
-- the element tables and the five shipped methods, which must be the files this package shipped,
+- the element tables and the seven shipped methods, which must be the files this package shipped,
   by their checksums, and must pass the checks a run puts them through ([The element
   tables](parameters.md), [Methods](methods.md));
 - the helium and nitrogen programs, which must be present, must be the files that were built for
