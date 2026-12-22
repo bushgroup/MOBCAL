@@ -255,3 +255,45 @@ c
    10 continue
       return
       end
+c
+c     ***************************************************************
+c
+      subroutine exp6parm(alpha,en,a,g,xn,e,r)
+c
+c     Combines one atom's MMFF94 constants, as its line of the input
+c     gives them (alpha, N, A, G), with those of the gas in the exp-6
+c     table LJREAD read, by the MMFF94 rules as the programs of 2017
+c     and 2018 wrote them in FCOORD and NCOORD, statement for
+c     statement and in their order: the minimum-energy separation of
+c     the like pair of each, A*alpha**(1/4); that of the unlike pair
+c     from their mean and the factor in B and beta; the well depth in
+c     kcal/mol from the Slater-Kirkwood expression. The separation is
+c     then scaled by the distance factor and taken to metres, the well
+c     depth scaled by the energy factor, taken to joules per pair
+c     with xn, the program's Avogadro constant, and divided by the
+c     well depth of the MM3 exp-6 term in units of its own epsilon,
+c     so that the term DLJPOT evaluates has the well depth of the
+c     MMFF94 pair. r returns the separation and e the well depth,
+c     which the callers keep in rolj and eolj, the slots an element
+c     table fills; romax is then the same statement for either table.
+c
+      implicit double precision (a-h,m-z)
+      common/exp6/e6alph,e6n,e6a,e6g,e6b,e6beta,e6pre,e6kcal,
+     ?e6rep,e6exp,e6dis,e6well,distsca,enersca,ipot
+c
+      rgstar=e6a*(e6alph**(0.25d0))
+      riistar=a*(alpha**0.25d0)
+      rsum=riistar+rgstar
+      gammaij=(riistar-rgstar)/rsum
+      coeff1=-e6beta*gammaij*gammaij
+      r=0.5d0*rsum*(1.0d0+e6b*(1-exp(coeff1)))
+c
+      coeff2=e6pre*g*e6g*alpha*e6alph
+      coeff3=sqrt(alpha/en)+sqrt(e6alph/e6n)
+      e=coeff2/(coeff3*(r**6.d0))
+c
+      r=r*1.0d-10*distsca
+      e=e*e6kcal/xn*enersca
+      e=e/e6well
+      return
+      end

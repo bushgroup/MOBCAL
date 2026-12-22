@@ -18,6 +18,9 @@ build/
 !fortran/sample-output/*.out
 !tests/elements/*.out
 !tests/reference/*.out
+# Outputs of the unedited MMFF94/exp-6 programs of 2017 and 2018, pinned in
+# tests/test_exp6.py.
+!tests/data/mobcal-2018/*.out
 # The ORCA and Gaussian outputs mobcal import is tested on: fixtures, pinned in
 # tests/data/qm/SHA256SUMS. Gaussian writes .out on Windows, .log elsewhere.
 !tests/data/qm/orca/*/*.out

@@ -15,13 +15,23 @@ programs read their command line. This file holds the tables to that record thre
   ``mobcal_ljread.inc`` under the recorded flags, reads the rendered table and prints the
   fourteen numbers as 64-bit patterns; each must be the recorded pattern. The reader sets
   ``ipot`` to 2 for an exp-6 table and to 1 for an element table, which it reads as before.
-- **Through the real binaries.** A run under an exp-6 table reads the table, reads the input,
-  and stops with status 1 where the pair parameters of the atoms would be combined: this
-  version reads the table and does not compute with it.
+- **Through the real binaries.** Choline in the nine-column layout those programs read
+  (``tests/data/ion/choline_2018.mfj``: the mass and the MMFF94 alpha, N, A and G on every atom
+  line), under the shipped exp-6 table of each gas, RANLUX, 298 K and the number of trajectories
+  that program compiled in (100 in helium, 50 in nitrogen), prints every value the unedited
+  program of 2017 or 2018 printed for that input and seed (``tests/data/mobcal-2018/``), to
+  the last digit: the lines are the same strings but for the changes of print format made here
+  since 2012 (``gate.underived_2018``). The whole output gates on the platforms of
+  ``strict-platforms.txt`` and the cross section within ``REL_TOL`` everywhere, as for the 2012
+  references. Helium runs in every session; nitrogen is about nine minutes and carries the
+  ``nitrogen`` marker. A helium run divided among four processes prints the lines of the serial
+  run, on every platform.
 """
 
 from __future__ import annotations
 
+import difflib
+import hashlib
 import json
 import re
 import shutil
@@ -32,9 +42,12 @@ from pathlib import Path
 import pytest
 
 import gate
-from mobcal import fortran, parameters
+from mobcal import fortran, parameters, settings
+from mobcal.io.infile import InFile
 from mobcal.io.outfile import OutFile
 from mobcal.parameters import ParameterError, exp6
+from test_regression import REL_TOL
+from test_split import shared
 
 ROOT = Path(__file__).resolve().parent.parent
 PROBE = Path(__file__).resolve().parent / "exp6probe.f"
@@ -48,8 +61,17 @@ SOURCES = {
     "n2": ("mobcal_MMFF_Exp6_nitrogen.f",
            "21e5660ade03bd2f116fa296cd9931af271c66e6b963c62fc578b6c10aa2996a"),
 }
-REFUSAL = ("parameters.tab is a MOBCAL-EXP6 1 table; this version of the program reads it and "
-           "does not compute with it")
+REFERENCE_SHA256 = {
+    "choline_He_1000.out": "38aa6483cc9488806c62e564319e4850809f5836412fa91833be7fa7c0de840b",
+    "choline_N2_1000.out": "7bdf30d6a766d06c1860efcb2610eb8929dc6db9a0c7b3d861ff57a17bf102cd",
+    "choline2.mfj": "4da67333bb6bbe351cbf2751495f85a982535642ca21315290c5a6e089bcddd8",
+    "choline2_He_1000.out": "ebee67fc950e61d8486d98601df6a61ee32e3cd2dbd851c58f46a2dd81458f23",
+}
+TWO_SETS = ("choline2.mfj", "choline2_He_1000.out")
+"""Choline with a second coordinate set, the first with every coordinate times 1.05, and the
+output of the helium program of 2017 for it."""
+CHOLINE_2018_SHA256 = "66f0394ef26f7b7e0291af679cff3b754a8e40e71e3d9dedfc889701531b3b65"
+WORKERS = 4
 
 
 # --- the files, their pins and the record ---------------------------------------------------
@@ -276,24 +298,180 @@ def test_the_reader_refuses(probe, tmp_path, case):
 
 # --- through the real binaries --------------------------------------------------------------
 
-def test_an_exp6_run_is_refused_where_the_pair_parameters_would_be_combined(pool, tmp_path):
-    for gas, binary in pool.binaries.items():
-        d = tmp_path / gas
-        d.mkdir()
-        shutil.copyfile(gate.CHOLINE, d / "Choline.mfj")
-        (d / "mobcal.in").write_text("Choline.mfj\nout.txt\n1000\n", encoding="ascii",
-                                     newline="\n")
-        ps = exp6.shipped(gas)
-        ps.render(d)
-        proc = subprocess.run([str(binary)], cwd=d, capture_output=True, text=True, timeout=60,
-                              stdin=subprocess.DEVNULL)
-        out = OutFile.read(d / "out.txt")
-        assert proc.returncode == 1, (gas, proc.returncode, out.last_line)
-        assert out.last_line == REFUSAL and not out.ok
-        # the table was read and named, and the input read to its last atom, before the stop
-        assert ["parameter", "set", ps.name.replace(" ", "_"), ps.sha256] == \
-            proc.stdout.split()[:4]
-        assert out.lines[0].startswith(" input file name = Choline.mfj")
-        assert " number of atoms =     21" in out.lines
-        assert out.lines[-2].startswith(" total absolute charge =")
-        assert not any("MOBIL4" in s or "MOBIL2" in s for s in out.lines)
+INPUT = "choline.mfj"  # the name the references echo
+OUT = "out.txt"
+QUICK = dict(temperature=298, imp=5, itn=2, inp=8)
+"""Settings of a calculation of a few seconds, for what does not need a reference's sampling."""
+
+
+def _binary(pool, gas: str, gfortran, tmp_path_factory) -> Path:
+    """The session's binary of the gas, or one built here when the session built none."""
+    if gas not in pool.binaries:
+        pool.binaries[gas] = fortran.build(gas, tmp_path_factory.mktemp(f"bin-{gas}"),
+                                           gfortran).binary
+    return pool.binaries[gas]
+
+
+def _stage(d: Path, gas: str, text: str, *, seed: int = gate.SEED_2018, split=None,
+           generator: str = "ranlux", table=None, **values) -> None:
+    """A run directory made by hand, since no command renders an exp-6 table into one: the
+    input, the run file, the table and the settings."""
+    d.mkdir(parents=True, exist_ok=True)
+    (d / INPUT).write_text(text, encoding="ascii", newline="\n")
+    InFile(INPUT, OUT, seed, split, generator).write(d)
+    (table or exp6.shipped(gas)).render(d)
+    settings.resolve(**(values or gate.SETTINGS_2018[gas])).render(d)
+
+
+def _start(binary: Path, d: Path) -> subprocess.Popen:
+    return subprocess.Popen([str(binary)], cwd=d, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def _run(binary: Path, d: Path) -> tuple[int, OutFile, str]:
+    proc = _start(binary, d)
+    console, _ = proc.communicate(timeout=3600)
+    return proc.returncode, OutFile.read(d / OUT), console
+
+
+def _reference(gas: str) -> OutFile:
+    return OutFile.read(gate.MOBCAL_2018 / gate.REFERENCE_2018[gas])
+
+
+def _diff(pairs: list[tuple[str, str]], n: int = 20) -> str:
+    return "\n".join(f"- {a}\n+ {b}" for a, b in pairs[:n])
+
+
+def test_the_references_and_the_input_are_the_pinned_files():
+    files = {p.name for p in gate.MOBCAL_2018.iterdir()} - {"README.md"}
+    assert files == set(REFERENCE_SHA256) == set(gate.REFERENCE_2018.values()) | set(TWO_SETS)
+    for name, pin in REFERENCE_SHA256.items():
+        assert hashlib.sha256((gate.MOBCAL_2018 / name).read_bytes()).hexdigest() == pin, name
+    assert hashlib.sha256(gate.CHOLINE_2018.read_bytes()).hexdigest() == CHOLINE_2018_SHA256
+    for gas in fortran.GASES:
+        ref = _reference(gas)
+        assert ref.ok and ref.seed == gate.SEED_2018 and ref.generator == "ranlux"
+        assert (ref.temperature, ref.imp, ref.itn, ref.inp) == (
+            gate.SETTINGS_2018[gas]["temperature"], gate.SETTINGS_2018[gas]["imp"], 10, 40)
+        assert set(ref.cross_sections) == {"TM"}  # no projection or hard-sphere pass
+
+
+@pytest.fixture(scope="module")
+def helium(pool, gfortran, tmp_path_factory) -> dict[str, OutFile]:
+    """Choline in helium at the reference's seed and settings, serial and divided among
+    ``WORKERS`` processes with the fixed share, all started at once."""
+    binary = _binary(pool, "he", gfortran, tmp_path_factory)
+    root = tmp_path_factory.mktemp("exp6-he")
+    text = gate.CHOLINE_2018.read_text(encoding="ascii")
+    _stage(root / "serial", "he", text)
+    _stage(root / "split", "he", text, split=(WORKERS, 0))
+    procs = [_start(binary, root / "serial")]
+    for w in range(1, WORKERS + 1):
+        _stage(root / "split" / f"w{w:02d}", "he", text, split=(WORKERS, w))
+        procs.append(_start(binary, root / "split" / f"w{w:02d}"))
+    for p in procs:
+        console, _ = p.communicate(timeout=3600)
+        assert p.returncode == 0, console[-2000:]
+    for w in range(1, WORKERS + 1):
+        for b in (root / "split" / f"w{w:02d}").glob("block-*"):
+            shutil.copyfile(b, root / "split" / b.name)
+    rc, split, console = _run(binary, root / "split")
+    assert rc == 0, console[-2000:]
+    return {"serial": OutFile.read(root / "serial" / OUT), "split": split}
+
+
+@pytest.fixture(scope="module")
+def nitrogen(pool, gfortran, tmp_path_factory) -> OutFile:
+    binary = _binary(pool, "n2", gfortran, tmp_path_factory)
+    d = tmp_path_factory.mktemp("exp6-n2")
+    _stage(d, "n2", gate.CHOLINE_2018.read_text(encoding="ascii"))
+    rc, out, console = _run(binary, d)
+    assert rc == 0, console[-2000:]
+    return out
+
+
+def _whole_output(gas: str, new: OutFile, ref: list[str] | None = None) -> None:
+    ref = ref or _reference(gas).lines
+    lines = new.lines
+    assert len(lines) == len(ref) - (2 if gas == "n2" else 0)
+    bad = gate.underived_2018(ref, lines, gas)
+    if not bad:
+        return
+    here = gate.platform_key()
+    if here not in gate.strict_platforms():
+        pytest.xfail(f"{len(bad)} lines differ from the 2018 program's; the whole output does "
+                     f"not gate on {here}")
+    pytest.fail(f"{len(bad)} lines differ from the 2018 program's on {here}, a strict "
+                "platform:\n" + _diff(bad))
+
+
+def _cross_section(gas: str, new: OutFile) -> None:
+    ref = _reference(gas).cross_sections
+    assert new.ok and new.cross_sections.keys() == ref.keys() == {"TM"}
+    assert abs(new.cross_sections["TM"] - ref["TM"]) <= REL_TOL * ref["TM"], \
+        (ref, new.cross_sections)
+
+
+def test_helium_prints_every_value_of_the_2017_program(helium):
+    _whole_output("he", helium["serial"])
+
+
+def test_helium_cross_section(helium):
+    _cross_section("he", helium["serial"])
+
+
+def test_helium_calls_no_projection_or_hard_sphere_pass(helium):
+    lines = helium["serial"].lines
+    assert not any("MOBIL4" in s or "EHS" in s or "PA " in s for s in lines)
+    assert " mobility calculation by MOBIL2 (trajectory method)" in lines
+
+
+def test_a_divided_run_prints_the_serial_run(helium):
+    serial, split = helium["serial"], helium["split"]
+    assert gate.provenance(0, 400, 0, 0, WORKERS) in split.lines
+    a, b = shared(serial.lines), shared(split.lines)
+    assert a == b, "\n".join(difflib.unified_diff(a, b, "serial", "divided", lineterm=""))
+    assert split.cross_sections == serial.cross_sections
+
+
+@pytest.mark.nitrogen
+def test_nitrogen_prints_every_value_of_the_2018_program(nitrogen):
+    _whole_output("n2", nitrogen)
+
+
+@pytest.mark.nitrogen
+def test_nitrogen_cross_section(nitrogen):
+    _cross_section("n2", nitrogen)
+
+
+def test_a_second_coordinate_set_is_read_and_computed(pool, gfortran, tmp_path_factory, tmp_path):
+    """NCOORD reads the nine numbers of each atom of a later set and combines them as FCOORD
+    does: a short calculation in each gas runs to its SUMMARY with a cross section for each
+    set. ``test_two_coordinate_sets_print_every_value_of_the_2017_program`` holds the digits."""
+    text = (gate.MOBCAL_2018 / TWO_SETS[0]).read_text(encoding="ascii")
+    for gas in fortran.GASES:
+        binary = _binary(pool, gas, gfortran, tmp_path_factory)
+        _stage(tmp_path / gas, gas, text, **QUICK)
+        rc, out, console = _run(binary, tmp_path / gas)
+        assert rc == 0 and out.ok, (gas, console[-2000:], out.last_line)
+        a, b = (c["TM"] for c in out.conformers)
+        assert 0.5 * a < b < 2 * a, (gas, a, b)
+
+
+@pytest.mark.long
+def test_two_coordinate_sets_print_every_value_of_the_2017_program(pool, gfortran,
+                                                                  tmp_path_factory, tmp_path):
+    """The helium program of 2017 prints, for each set after the first in ``calc`` mode, a
+    total charge and a total absolute charge of zero, which it never sums; the programs here
+    print none, as the 2012 programs. Those two lines apart, the outputs are held as for one
+    set."""
+    binary = _binary(pool, "he", gfortran, tmp_path_factory)
+    _stage(tmp_path, "he", (gate.MOBCAL_2018 / TWO_SETS[0]).read_text(encoding="ascii"))
+    rc, out, console = _run(binary, tmp_path)
+    assert rc == 0 and out.ok, (console[-2000:], out.last_line)
+    ref = OutFile.read(gate.MOBCAL_2018 / TWO_SETS[1]).lines
+    first = ref.index(" coordinate set =    1")
+    zero = [" total charge = 0.0000E+00", " total absolute charge = 0.0000E+00"]
+    i = ref.index(zero[0], first)
+    assert ref[i:i + 2] == zero and ref.count(zero[0]) == 1
+    _whole_output("he", out, ref[:i] + ref[i + 2:])

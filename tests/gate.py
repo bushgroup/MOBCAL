@@ -89,6 +89,29 @@ def underived_2000(old: list[str], new: list[str]) -> list[tuple[str, str]]:
     return underived(old, new)
 
 
+MOBCAL_2018 = HERE / "data" / "mobcal-2018"
+"""Outputs of the two MMFF94/exp-6 programs of bushgroup/MOBCAL-2018 at ``v1.0``, built unedited,
+for choline in its nine-column layout (``CHOLINE_2018``) at ``SEED_2018``, never edited."""
+CHOLINE_2018 = HERE / "data" / "ion" / "choline_2018.mfj"
+REFERENCE_2018 = {"he": "choline_He_1000.out", "n2": "choline_N2_1000.out"}
+SEED_2018 = 1000
+SETTINGS_2018 = {"he": {"temperature": 298, "imp": 100}, "n2": {"temperature": 298, "imp": 50}}
+"""What those programs compiled in where the 2012 programs had 301 K and 1,000."""
+_CHARGE_PAIR = (" total charge =", " total absolute charge =")
+
+
+def underived_2018(old: list[str], new: list[str], gas: str) -> list[tuple[str, str]]:
+    """``underived_2000`` against an output of a 2018 program: the ``mass of ion`` exponent
+    letter, and in nitrogen the total charge and total absolute charge, which that program
+    prints twice in ``calc`` mode and the current one once."""
+    if gas == "n2":
+        i = next(k for k, s in enumerate(old) if s.startswith(_CHARGE_PAIR[0]))
+        pair = old[i:i + 2]
+        assert pair[1].startswith(_CHARGE_PAIR[1]) and old[i + 2:i + 4] == pair, old[i:i + 4]
+        old = old[:i + 2] + old[i + 4:]
+    return underived_2000(old, new)
+
+
 PROVENANCE = re.compile(r"^ blocks of imp trajectories: ")
 CYCLE = (10, 10)
 """The one-cycle check's worker, (W, w). A split deals block k = (ig - 1)*itn + ic to worker

@@ -614,6 +614,21 @@ c
       tcharge=0.d0
       acharge=0.d0
       do 2000 iatom=1,inatom
+c
+c     under an exp-6 table (ipot = 2, mobcal_ljread.inc) every atom's
+c     line carries nine numbers, as the inputs of the programs of 2017
+c     and 2018 do: the coordinates, the mass, which is taken as read,
+c     the partial charge, and the atom's MMFF94 alpha, N, A and G,
+c     which EXP6PARM combines with those of the gas
+c
+      if(ipot.eq.2) then
+      read(9,*) fx(iatom),fy(iatom),fz(iatom),
+     ?xmass(iatom),pcharge(iatom),ealpha,en,ea,eg
+      call exp6parm(ealpha,en,ea,eg,xn,eolj(iatom),rolj(iatom))
+      ximass=xmass(iatom)
+      tcharge=tcharge+pcharge(iatom)
+      acharge=acharge+dabs(pcharge(iatom))
+      else
       if(dchar.eq.'calc') then
       read(9,*) fx(iatom),fy(iatom),fz(iatom),
      ?ximass,pcharge(iatom)
@@ -621,6 +636,7 @@ c
       acharge=acharge+dabs(pcharge(iatom))
       else
       read(9,*) fx(iatom),fy(iatom),fz(iatom),ximass
+      endif
       endif
       imass(iatom)=nint(ximass)
       if(unit.eq.'au') then
@@ -644,20 +660,11 @@ c
   615 format(1x,'total charge =',1pe11.4,/1x,
      ?'total absolute charge =',e11.4)
 c
-c     an exp-6 table (ipot = 2, mobcal_ljread.inc) gives no atom a
-c     parameter by its mass: under it the pair parameters come from
-c     the MMFF94 constants each atom carries in the input, which this
-c     version of the program does not combine, so the run stops here
-c
-      if(ipot.eq.2) then
-      write(8,660)
-  660 format(1x,'parameters.tab is a MOBCAL-EXP6 1 table; this ',
-     ?'version of the program reads it and does not compute with it')
-      close (8)
-      stop 1
-      endif
+c     an exp-6 table gives no atom a parameter by its mass: each atom
+c     has its mass and pair parameters from its own line already
 c
       do 2020 iatom=1,inatom
+      if(ipot.eq.2) goto 2020
       call ljparm(imass(iatom),xe,itest,xmass(iatom),eolj(iatom),
      ?rolj(iatom),rhs(iatom))
 c
@@ -847,6 +854,8 @@ c
       common/trajectory/sw1,sw2,dtsf1,dtsf2,cmin,ifail,ifailc,inwr
       common/angles/theta,phi,gamma
       common/xrandom/i1,i2,i3,i4,i5,i6
+      common/exp6/e6alph,e6n,e6a,e6g,e6b,e6beta,e6pre,e6kcal,
+     ?e6rep,e6exp,e6dis,e6well,distsca,enersca,ipot
 c
       rx=0.d0
       ry=0.d0
@@ -875,6 +884,23 @@ c
       if(rxyz.lt.dmax) dmax=rxyz
       rxyz3=rxyz2*rxyz
       rxyz5=rxyz3*rxyz2
+c
+c     under an exp-6 table (ipot = 2, mobcal_ljread.inc) the exp-6
+c     term of MM3 and its derivative, as DLJPOT of the programs of
+c     2017 and 2018 has them, in place of the 12-6 term: r is the
+c     distance in units of the pair's minimum-energy separation, which
+c     FCOORD left in rolj with the well depth in eolj
+c
+      if(ipot.eq.2) then
+      r=rxyz/rolj(iatom)
+      r2=r*r
+      r6=r2*r2*r2
+      expterm=e6rep*exp(-e6exp*r)
+      dispterm=e6dis/r6
+      e00=e00+(eolj(iatom)*(expterm-dispterm))
+      de00=eolj(iatom)*(expterm*(-e6exp)+dispterm*6.d0/r)
+     ?/rxyz/rolj(iatom)
+      else
       rxyz6=rxyz5*rxyz
       rxyz8=rxyz5*rxyz3
       rxyz12=rxyz6*rxyz6
@@ -885,6 +911,7 @@ c     LJ potential
 c     LJ derivative
       de00=eox4(iatom)*((dro6(iatom)/rxyz8)-
      ?(dro12(iatom)/rxyz14))
+      endif
       de00x=de00x+(de00*xx)
       de00y=de00y+(de00*yy)
       de00z=de00z+(de00*zz)
@@ -2626,16 +2653,30 @@ c
       common/trajectory/sw1,sw2,dtsf1,dtsf2,cmin,ifail,ifailc,inwr
       common/angles/theta,phi,gamma
       common/xrandom/i1,i2,i3,i4,i5,i6
+      common/exp6/e6alph,e6n,e6a,e6g,e6b,e6beta,e6pre,e6kcal,
+     ?e6rep,e6exp,e6dis,e6well,distsca,enersca,ipot
 c
       read(9,'(a30)',end=100) dummy
   100 continue
 c
       do 2000 iatom=1,inatom
+c
+c     under an exp-6 table, the nine numbers of FCOORD; the charge is
+c     kept in calc mode only, as the fifth column is here otherwise
+c
+      if(ipot.eq.2) then
+      read(9,*) fx(iatom),fy(iatom),fz(iatom),
+     ?xmass(iatom),qread,ealpha,en,ea,eg
+      if(dchar.eq.'calc') pcharge(iatom)=qread
+      call exp6parm(ealpha,en,ea,eg,xn,eolj(iatom),rolj(iatom))
+      ximass=xmass(iatom)
+      else
       if(dchar.eq.'calc') then
       read(9,*) fx(iatom),fy(iatom),fz(iatom),
      ?ximass,pcharge(iatom)
       else
       read(9,*) fx(iatom),fy(iatom),fz(iatom),ximass
+      endif
       endif
       imass(iatom)=nint(ximass)
       if(unit.eq.'au') then
@@ -2646,6 +2687,7 @@ c
  2000 continue
 c
       do 2020 iatom=1,inatom
+      if(ipot.eq.2) goto 2020
       call ljparm(imass(iatom),xe,itest,xmass(iatom),eolj(iatom),
      ?rolj(iatom),rhs(iatom))
 c
