@@ -247,8 +247,9 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--scratch", choices=SCRATCH_MODES, default=DEFAULT_SCRATCH,
                    help="What a divided run that succeeds keeps of the files its processes "
                         "wrote. Delete removes the folder of each process, the claim files, and "
-                        "the block files, after writing what only those folders held into the "
-                        "record.json of the run. Zip does the same but packs the block files into "
+                        "the block files, each for a whole block or a chunk of one, after "
+                        "writing what only those folders held into the record.json of the run. "
+                        "Zip does the same but packs the block files into "
                         "blocks.zip, which unpacked into the run directory lets the program "
                         "redo the combining step there. Keep leaves every file. A run that "
                         "fails or is stopped keeps every file whatever this says. delete, zip, "
@@ -271,9 +272,9 @@ def parser() -> argparse.ArgumentParser:
     k.add_argument("paths", nargs="+", type=Path, metavar="DIR",
                    help="Run directories, or folders of them.")
     k.add_argument("--scratch", choices=("delete", "zip"), default="delete",
-                   help="Delete the block files, or pack them into blocks.zip in each run "
-                        "directory. The folder of each process and the claim files go either "
-                        "way. "
+                   help="Delete the block files, each for a whole block or a chunk of one, or "
+                        "pack them into blocks.zip in each run directory. The folder of each "
+                        "process and the claim files go either way. "
                         "Default: delete.")
     k.add_argument("--apply", action="store_true",
                    help="Remove the files. Without it, the command lists what it would remove "

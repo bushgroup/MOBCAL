@@ -55,15 +55,18 @@ The package writes nothing into `mobcal.out`, which is the output of the program
 wrote it. The directory of a run as one process is a complete record of the run: the program
 started again in that directory repeats the calculation.
 
-A divided run that succeeds leaves the same eight files, with the `mobcal.in` of its combining
-run. What its processes wrote besides is removed, packed into `blocks.zip`, or kept, as
-`--scratch` says ([Divided runs](large-ions.md#divided-runs)). The exception is the search for the
-largest impact parameter. When the processes shared it, the run directory also holds the file
-`b2max-shared`, which tells them to, and one file of 96 bytes of data for each trajectory of the
-search, `b2max-*.dat`: some 1,600 to 3,500 files for a 433-atom protein ion in nitrogen. They stay
-whatever `--scratch` says, and `mobcal clean` leaves them too. Once the run is complete nothing
-reads them, so they can be deleted, and running the calculation again in that directory clears
-them first.
+A divided run that succeeds leaves the same eight files, with the `mobcal.in` of its combining run.
+What its processes wrote besides, block files or, for a run that took its blocks in chunks, chunk
+files among them, is removed, packed into `blocks.zip`, or kept, as `--scratch` says ([Divided
+runs](large-ions.md#divided-runs)). There are two exceptions. A run in chunks also leaves
+`block-chunks`, the file of one number that gives its processes the trajectories per chunk. The
+other is the search for the largest impact parameter. When the processes shared it, the run
+directory also holds the file `b2max-shared`, which tells them to, and one file of 96 bytes of data
+for each trajectory of the search, `b2max-*.dat`: some 1,600 to 3,500 files for a 433-atom protein
+ion in nitrogen. All of these stay whatever `--scratch` says, and `mobcal clean` leaves them too.
+Once the run is complete nothing reads them, so they can be deleted, and running the calculation
+again in that directory clears them first. Only a repeat of the combining run from the chunk files
+in `blocks.zip` needs `block-chunks`.
 
 ## The record of a run
 
@@ -91,23 +94,28 @@ file is moved, edited, or deleted.
 | `output`, `console_log` | The names of the output file and the console file. |
 | `platform`, `python` | The operating system and the version of Python. |
 
-A divided run adds two blocks to its record. A run that got as far as its combining run has `split`,
-which holds what only the folders of its processes held. For each process, `workers` gives its
-number, its start and its end in seconds after `started`, the number of blocks it integrated, its
-exit status, and any line of its console file that the console file of the run lacks. Under the
-claimed dealing, `claims` gives for each coordinate set the numbers of the processes that integrated
-blocks 1 to `itn` × `inp`, in that order. `search` is `shared` when the processes made the search
-for the largest impact parameter once, between them, and `own` when each made it for itself
+A divided run adds two blocks to its record. A run that got as far as its combining run has
+`split`, which holds what only the folders of its processes held. For each process, `workers` gives
+its number, its start and its end in seconds after `started`, the number of blocks it integrated,
+its exit status, and any line of its console file that the console file of the run lacks. Under the
+claimed dealing, `claims` gives for each coordinate set the numbers of the processes that
+integrated blocks 1 to `itn` × `inp`, in that order. `chunk` is `null` for a run of whole blocks.
+For a run that took its blocks in chunks, it gives the trajectories per chunk (`size`) and the
+chunks per block (`per_block`); `claims` then has one number for each chunk, block by block, and
+each entry of `workers` also has `chunks`, the number of chunks the process integrated, with
+`blocks` as that number divided by `per_block`. `search` is `shared` when the processes made the
+search for the largest impact parameter once, between them, and `own` when each made it for itself
 ([Divided runs](large-ions.md#divided-runs)). `diagnostics` gives each energy-conservation
 diagnostic that a process printed, with the number of the process, and `lost` gives each line of a
 trajectory lost in the Monte Carlo, with the number of the process and the coordinate set ([The
 output of a divided run](large-ions.md#the-output-of-a-divided-run)).
 
 Every divided run has `scratch`, which names what the run kept of the files of its processes:
-`delete`, `zip`, or `keep`, and always `keep` for a run that failed or was stopped. Once the
-files are removed, the block also says how many folders, claim files, and block files went, which
-files could not be removed, and the seconds the removal took. `mobcal clean` appends to a list,
-`cleaned`, what each of its passes removed ([`mobcal clean`](command-line.md#mobcal-clean)).
+`delete`, `zip`, or `keep`, and always `keep` for a run that failed or was stopped. Once the files
+are removed, the block also says how many folders, claim files, and block files went, chunk files
+counted among the block files, which files could not be removed, and the seconds the removal took.
+`mobcal clean` appends to a list, `cleaned`, what each of its passes removed ([`mobcal
+clean`](command-line.md#mobcal-clean)).
 
 ## A run that fails
 

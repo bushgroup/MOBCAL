@@ -19,6 +19,7 @@ name the worker whose directory holds the block, the exclusive create's test on 
 The 2012-settings case, W = 3 under both generators against the pool's serial runs, is the
 claimed counterpart of ``test_split.py``'s W = 3 and ``test_philox_split.py``'s runs. Nitrogen
 at W = 10 is behind the ``nitrogen`` marker with the serial nitrogen gate it compares with.
+These are runs of whole blocks; ``test_chunk.py`` has those that take each block in chunks.
 """
 
 from __future__ import annotations
@@ -92,10 +93,11 @@ def check_claimed(r, serial: OutFile, generator: str, sets: int = 1) -> None:
 
 
 def _pair(tmp_path, generator: str, settings, W: int, launcher):
+    # chunk=0: six workers for 6 blocks would otherwise take them in chunks
     jobs = [Job(gate.CHOLINE, "he", 5013489, tmp_path, name="serial", generator=generator,
                 settings=settings),
             Job(gate.CHOLINE, "he", 5013489, tmp_path, name="claimed", generator=generator,
-                settings=settings, split=W, dealing="claimed", scratch="keep")]
+                settings=settings, split=W, dealing="claimed", scratch="keep", chunk=0)]
     serial, claimed = run_many(jobs, workers=2, launcher=launcher).results
     assert serial.ok, serial.message
     return OutFile.read(serial.output), claimed

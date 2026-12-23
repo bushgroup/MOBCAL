@@ -69,7 +69,7 @@ assert set(_METHOD) == set(methods.METHODS)
 AUTO_RULE = ("chooses the runs in flight and the processes per run from the run count, the "
              "cores, and the ion sizes, in the mode chosen, dividing a run among at "
              f"most {estimate.MAX_SPLIT} processes, no more than its slowest block of "
-             "trajectories lets it use, and only when that saves at least "
+             "trajectories, or chunk of one, lets it use, and only when that saves at least "
              f"{(1 - estimate.MIN_GAIN) * 100:.0f} % of its time")
 
 SHARED = {
@@ -146,8 +146,9 @@ SHARED = {
     "dealing": Description(
         "How a divided calculation shares its blocks of trajectories among its processes. "
         "Static gives each process a fixed share. Claimed lets each process take the next "
-        "block no other has taken, so the processes finish together and one slowed by other "
-        "work does not set how long the run takes. The result is the same either way.",
+        "block no other has taken, or the next chunk of a block where whole blocks would leave "
+        "processes waiting, so the processes finish together and one slowed by other work does "
+        "not set how long the run takes. The result is the same either way.",
         cli="static or claimed."),
     "split": Description(
         "How many processes each calculation is divided among. A divided run gives the serial "

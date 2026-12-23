@@ -13,8 +13,9 @@ from pathlib import Path
 import pytest
 
 from mobcal import clean, cli, methods, run
-from mobcal.io.block import BLOCKS_PER_SET, block_name
+from mobcal.io.block import BLOCKS_PER_SET, CHUNK_MARKER, block_name
 from mobcal.run import Job, Stop, run_one
+from mobcal.settings import DEFAULTS
 from test_run import CHOLINE, launcher, write_input
 
 
@@ -191,6 +192,49 @@ def test_clean_is_a_dry_run_until_applied_then_finds_nothing(tmp_path, capsys):
     assert cli.main(["clean", str(tmp_path / "study"), "--apply"]) == 0
     assert "nothing to clean" in capsys.readouterr().out
     assert _record(ok) == rec
+
+
+def _chunked(tmp_path, **kw) -> Job:
+    """A kept run of 10 blocks of 100 trajectories, each in 4 chunks, without its harvest."""
+    return _old(tmp_path, "a", split=3, chunk=25,
+                settings=DEFAULTS.replace(itn=2, inp=5, imp=100), **kw)
+
+
+def test_clean_a_run_that_took_its_blocks_in_chunks(tmp_path, capsys):
+    job = _chunked(tmp_path)
+    d = job.run_dir
+    assert len(list(d.glob("claim-*"))) == len(list(d.glob("chunk-*.dat"))) == 40
+    claims = [p.read_text(encoding="ascii").split()[0] for p in sorted(d.glob("claim-*"))]
+    assert cli.main(["clean", str(d)]) == 0
+    assert "3 worker folders, 40 claim files, 40 chunk files" in capsys.readouterr().out
+    assert cli.main(["clean", str(d), "--apply"]) == 0
+    assert {p.name for p in d.iterdir()} == {"a.mfj", "mobcal.in", "mobcal.out", "stdout.log",
+                                            "parameters.tab", "settings.tab", "record.json",
+                                            CHUNK_MARKER, job.result_path.name}
+    rec = _record(job)
+    assert rec["cleaned"][0]["removed"] == {"worker_folders": 3, "claim_files": 40,
+                                            "block_files": 40}
+    h = rec["split"]  # the harvest is the one a run makes of itself
+    assert h["chunk"] == {"size": 25, "per_block": 4} and h["claims"] == [" ".join(claims)]
+    assert [e["chunks"] for e in h["workers"]] == [claims.count(w) for w in "123"]
+    capsys.readouterr()
+    assert clean.plan([d]) == []
+    assert cli.main(["clean", str(d), "--apply"]) == 0
+    assert "nothing to clean" in capsys.readouterr().out and _record(job) == rec
+
+
+def test_clean_reads_the_owners_of_chunks_from_the_claims(tmp_path):
+    """With the chunk files gone from the worker folders, the claim files name the owners."""
+    job = _chunked(tmp_path)
+    want = [p.read_text(encoding="ascii").split()[0] for p in
+            sorted(job.run_dir.glob("claim-*"))]
+    for w in (1, 2, 3):
+        for p in job.worker_dir(w).glob("chunk-*.dat"):
+            p.unlink()
+    (c,) = clean.plan([job.run_dir])
+    entry = clean.apply(c, "zip")
+    assert entry["zipped"] == 40 and entry["left"] == []
+    assert _record(job)["split"]["claims"] == [" ".join(want)]
 
 
 def test_clean_zip_on_a_run_directory(tmp_path):

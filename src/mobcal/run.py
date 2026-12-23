@@ -55,7 +55,11 @@ count past them), and writes a file per block it integrated. The share is dealt 
 ways (``Job.dealing``): ``static``, a fixed round-robin share of the blocks, or ``claimed``,
 where each worker takes the next block no worker has taken, claiming it by creating
 ``claim-<set>-<k>`` in the run directory (an exclusive create, so one worker wins each), so
-that early finishers keep integrating and a slowed worker does not set the wall. When every
+that early finishers keep integrating and a slowed worker does not set the wall. Where the
+estimate puts the costliest block above the even share, a claimed run takes each block in
+chunks of its trajectories (``Job.chunk``, ``chunk_of``): the driver writes the size to
+``block-chunks`` in the run directory, a worker claims ``claim-<set>-<k>-<j>`` and writes
+``chunk-<set>-<k>-<j>.dat``, and what follows holds of the chunks as of the blocks. When every
 worker has landed and every block of the run is on disk (each worker's own share under
 ``static``; every block exactly once across the workers under ``claimed``), the block files are
 moved into the run directory (copied under ``scratch="keep"``) and the program runs there once
@@ -63,14 +67,14 @@ more as the combining run
 (``W 0``): it integrates nothing, reads the blocks back, and makes the sums, the averages and
 the SUMMARY with its own statements. That output is the run's output, read exactly as a serial
 one. A block missing is a failure, with the worker that owed or claimed it and its output's
-last line as the reason, and the combining run never starts. Stale block and claim files are
-removed before any start.
+last line as the reason, and the combining run never starts. Stale block, chunk and claim files
+are removed before any start.
 
 What a split run that succeeds leaves is ``Job.scratch``: ``delete`` (the default) writes
 ``record.json`` with ``split``, what only the worker folders hold (``harvest_split``: each
-worker's times, blocks and exit status, the claim map, the ``energy not conserved`` diagnostics
-and the Monte Carlo's ``trajectory lost`` lines the workers printed), and then removes the
-worker folders, the claim files and the block files (``clear_scratch``), adding to the record's
+worker's times, blocks, chunks and exit status, the claim map, the ``energy not conserved``
+diagnostics and the Monte Carlo's ``trajectory lost`` lines the workers printed), and then removes
+the worker folders, the claim files and the block files (``clear_scratch``), adding to the record's
 ``scratch`` what went; ``zip`` packs the block files into ``blocks.zip`` instead of deleting
 them, so that unpacked into the folder they let the combining run be repeated; ``keep`` leaves
 every file, for measurement. A failed, stopped or refused run keeps everything. The removal's
@@ -127,7 +131,17 @@ import mobcal
 from mobcal import fortran, methods, parameters, settings
 from mobcal.io import exp6, ion, mobcalmpi
 from mobcal.io import result as result_file
-from mobcal.io.block import all_names, block_name, block_of_claim, expected_names
+from mobcal.io.block import (
+    CHUNK_MARKER,
+    all_chunk_names,
+    all_names,
+    block_name,
+    block_of_claim,
+    chunk_name,
+    chunk_of_claim,
+    chunks_per_block,
+    expected_names,
+)
 from mobcal.io.infile import (
     DEALINGS,
     DEFAULT_DEALING,
@@ -172,6 +186,10 @@ SEARCH_MARKER = "b2max-shared"  # the file there that tells the processes to sha
 # before the search could be shared; sharing it; or, the default, sharing it where the
 # estimate says the search is long enough to repay the files (mobcal.estimate.SHARE_MIN).
 SEARCH_MODES = ("auto", "shared", "own")
+# Where a claimed split run takes its blocks in chunks (Job.chunk), each worker writes a file
+# per chunk it integrated; CHUNK_MARKER, in the run directory, tells the processes the size.
+CHUNK_GLOB = "chunk-*.dat"
+CHUNK_STALE = "chunk-*"  # those and the .tmp a stopped worker leaves
 POLL_SECONDS = 0.25  # how often a split run counts its workers' block files
 SIGNALLED_GRACE = 5.0  # how long a run whose binary died of a signal waits for the batch's stop
 STOP_SIGNALS = tuple(getattr(signal, n) for n in ("SIGINT", "SIGTERM") if hasattr(signal, n))
@@ -215,6 +233,11 @@ class Job:
     # whether a split run's processes share the b2max search (SEARCH_MODES); it moves time and
     # no number, so it is not a setting of the calculation either
     search: str = field(default="auto", compare=False)
+    # whether a claimed split run's workers take each block in chunks of its trajectories, and
+    # of how many: "auto", where the estimate puts the costliest block above the even share, at
+    # the size it gives (mobcal.estimate.chunk_size); 0, whole blocks; or a size. It moves time
+    # and no number.
+    chunk: int | str = field(default="auto", compare=False)
     # whether the result file embeds the ion document (RESULT_ION_MODES); like scratch, not a
     # setting of the calculation
     result_ion: str = field(default=DEFAULT_RESULT_ION, compare=False)
@@ -241,6 +264,9 @@ class Job:
             raise ValueError(f"dealing must be one of {DEALINGS}, not {self.dealing!r}")
         if self.search not in SEARCH_MODES:
             raise ValueError(f"search must be one of {SEARCH_MODES}, not {self.search!r}")
+        if self.chunk != "auto" and not (isinstance(self.chunk, int) and self.chunk >= 0):
+            raise ValueError(f"chunk must be auto, 0 or a number of trajectories, not "
+                             f"{self.chunk!r}")
         if self.scratch not in SCRATCH_MODES:
             raise ValueError(f"scratch must be one of {SCRATCH_MODES}, not {self.scratch!r}")
         if self.result_ion not in RESULT_ION_MODES:
@@ -701,7 +727,8 @@ def _prepare(job: Job, d: Path, split: tuple[int, int] | None, pset: tables.Tabl
     for p in d.glob(f"*{RESULT_SUFFIX}"):
         p.unlink()
     (d / BLOCKS_ZIP).unlink(missing_ok=True)
-    for glob in (BLOCK_GLOB, CLAIM_GLOB, SEARCH_GLOB):
+    (d / CHUNK_MARKER).unlink(missing_ok=True)
+    for glob in (BLOCK_GLOB, CHUNK_STALE, CLAIM_GLOB, SEARCH_GLOB):
         for p in d.glob(glob):
             p.unlink()
     (d / job.staged).write_bytes(staged.data)
@@ -855,10 +882,15 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
     coordinate_sets = staged.mfj.coordinate_sets
     blocks_per_set = job.settings.blocks_per_set
     claimed = job.dealing == "claimed"
+    chunk = chunk_of(job, staged.mfj.atoms, coordinate_sets)
     every = all_names(coordinate_sets, blocks_per_set)
     expected = {w: expected_names(coordinate_sets, total, w, blocks_per_set)
                 for w in range(1, total + 1)}
     n_expected = len(every)
+    if chunk:  # the files the workers owe are the chunks; progress stays in blocks
+        every = all_chunk_names(coordinate_sets, blocks_per_set, job.settings.imp, chunk)
+    per_block = len(every) // n_expected
+    file_glob = CHUNK_GLOB if chunk else BLOCK_GLOB
     _prepare(job, d, (total, 0), pset, staged)  # the combining run, which never claims
     for w in expected:
         _prepare(job, job.worker_dir(w), (total, w), pset, staged, job.dealing)
@@ -866,6 +898,8 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
     if shared:  # after _prepare, which removes the marker of an earlier run with its steps
         (d / SEARCH_MARKER).write_text("the processes of this run share the b2max search\n",
                                        encoding="ascii", newline="\n")
+    if chunk:
+        (d / CHUNK_MARKER).write_text(f"{chunk}\n", encoding="ascii", newline="\n")
 
     t0 = time.perf_counter()
     procs: dict[int, subprocess.Popen] = {}
@@ -884,7 +918,7 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
     try:
         while True:
             alive = [p for p in procs.values() if p.poll() is None]
-            n = sum(1 for w in expected for _ in job.worker_dir(w).glob(BLOCK_GLOB))
+            n = sum(1 for w in expected for _ in job.worker_dir(w).glob(file_glob)) // per_block
             if blocks is not None and n != written:
                 blocks(job, n, n_expected)
                 written = n
@@ -922,7 +956,7 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
                 problems.append(f"process {w}: {len(missing)} of {len(names)} blocks missing "
                                 f"({why(w)})")
     else:
-        problems = _judge_claimed(job, every, d, why)
+        problems = _judge_claimed(job, every, d, why, bool(chunk))
     if problems:
         rc = next((p.returncode for p in procs.values() if p.returncode), 0)
         return _failed(job, "; ".join(problems), rc, time.perf_counter() - t0), None
@@ -933,7 +967,7 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
     owners: dict[str, int] = {}
     move = os.replace if job.scratch != "keep" else shutil.copyfile
     for w in expected:
-        for p in job.worker_dir(w).glob(BLOCK_GLOB):
+        for p in job.worker_dir(w).glob(file_glob):
             owners[p.name] = w
             move(p, d / p.name)
     try:
@@ -947,7 +981,8 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
         _finish(proc, running)
     r = _collect(job, d, rc, time.perf_counter() - t0)
     harvest = harvest_split(d, total, job.dealing, coordinate_sets, blocks_per_set, started,
-                            owners, starts, {w: p.returncode for w, p in procs.items()})
+                            owners, starts, {w: p.returncode for w, p in procs.items()},
+                            (job.settings.imp, chunk) if chunk else None)
     harvest["search"] = "shared" if shared else "own"
     return r, harvest
 
@@ -960,6 +995,19 @@ def shares_search(job: Job, atoms: int, coordinate_sets: int) -> bool:
         return job.search == "shared"
     from mobcal import estimate  # here, since estimate imports this module
     return estimate.cost(atoms, coordinate_sets, job.gas, job.settings, job.exp6).search > 0
+
+
+def chunk_of(job: Job, atoms: int, coordinate_sets: int) -> int:
+    """The chunk size of a split run, 0 for whole blocks: as ``Job.chunk`` says, and under
+    ``auto`` what ``mobcal.estimate.chunk_size`` gives. Only the claimed dealing takes chunks,
+    and a size of ``imp`` or more is one chunk a block."""
+    if not job.split or job.dealing != "claimed":
+        return 0
+    if job.chunk != "auto":
+        return job.chunk
+    from mobcal import estimate  # here, since estimate imports this module
+    c = estimate.cost(atoms, coordinate_sets, job.gas, job.settings, job.exp6)
+    return estimate.chunk_size(c, job.split, job.settings.imp)
 
 
 # --- what a split run's workers leave, and its removal ------------------------------------
@@ -997,13 +1045,15 @@ def _lines(path: Path) -> list[str]:
 def owners_on_disk(run_dir: Path, total: int) -> dict[str, int]:
     """Which worker folder holds each block file: who integrated it, for a run whose blocks
     were copied out (a run under ``keep``, or written before the blocks were moved)."""
-    return {p.name: w for w, wd in _worker_dirs(run_dir, total) for p in wd.glob(BLOCK_GLOB)}
+    return {p.name: w for w, wd in _worker_dirs(run_dir, total)
+            for glob in (BLOCK_GLOB, CHUNK_GLOB) for p in wd.glob(glob)}
 
 
 def harvest_split(run_dir: Path, total: int, dealing: str, coordinate_sets: int,
                   blocks_per_set: int, started: dt.datetime, owners: dict[str, int],
                   starts: dict[int, float] | None = None,
-                  returncodes: dict[int, int | None] | None = None) -> dict:
+                  returncodes: dict[int, int | None] | None = None,
+                  chunks: tuple[int, int] | None = None) -> dict:
     """What ``record.json`` keeps of a split run's worker folders, for its ``split`` block.
 
     ``workers``: per worker, its start and end in seconds after the record's ``started`` (the
@@ -1018,7 +1068,13 @@ def harvest_split(run_dir: Path, total: int, dealing: str, coordinate_sets: int,
     the trajectory, never in the combined output. ``lost``: the ``trajectory lost`` lines of
     the Monte Carlo likewise, each with its worker and coordinate set. A worker opens each set
     with the search's lost lines, which the combined output prints too, so its own are those
-    after as many as the combined output has for the set."""
+    after as many as the combined output has for the set.
+
+    ``chunks``, ``(imp, size)`` for a run whose workers took the blocks in chunks: ``owners``
+    then names chunk files, ``chunk`` is the size and the chunks per block, a worker's
+    ``chunks`` is the number it integrated and its ``blocks`` that number over the chunks per
+    block, and ``claims`` has one worker number per chunk, block by block. ``chunk`` is None
+    for a run of whole blocks."""
     base = started.replace(microsecond=0).timestamp()
     own = _lines(run_dir / LOG_NAME)
     per: dict[int, int] = {}
@@ -1045,6 +1101,9 @@ def harvest_split(run_dir: Path, total: int, dealing: str, coordinate_sets: int,
                  "end": round(end - base, 2) if end is not None else None,
                  "blocks": per.get(w, 0),
                  "returncode": (returncodes or {}).get(w)}
+        if chunks:
+            entry["chunks"] = per.get(w, 0)
+            entry["blocks"] = round(per.get(w, 0) / chunks_per_block(*chunks), 2)
         if console:
             entry["console"] = console
         workers.append(entry)
@@ -1056,19 +1115,26 @@ def harvest_split(run_dir: Path, total: int, dealing: str, coordinate_sets: int,
                                           strict=False), 1):
             lost += [{"worker": w, "set": s, "line": ln} for ln in mine[n:]]
     claims = None
-    if dealing == "claimed":
+    if chunks:
+        m = chunks_per_block(*chunks)
+        claims = [" ".join(str(owners.get(chunk_name(s, k, j), 0))
+                           for k in range(1, blocks_per_set + 1) for j in range(1, m + 1))
+                  for s in range(1, coordinate_sets + 1)]
+    elif dealing == "claimed":
         claims = [" ".join(str(owners.get(block_name(s, k), 0))
                            for k in range(1, blocks_per_set + 1))
                   for s in range(1, coordinate_sets + 1)]
-    return {"workers": workers, "claims": claims, "diagnostics": diagnostics, "lost": lost}
+    chunk = {"size": chunks[1], "per_block": chunks_per_block(*chunks)} if chunks else None
+    return {"workers": workers, "claims": claims, "chunk": chunk, "diagnostics": diagnostics,
+            "lost": lost}
 
 
 def scratch_files(run_dir: Path, total: int) -> dict[str, list[Path]]:
     """A split run's scratch as it stands: its worker folders, claim files and the block files
-    in the run directory."""
+    in the run directory, the chunk files of a run that took its blocks in chunks among them."""
     return {"worker_folders": [wd for _, wd in _worker_dirs(run_dir, total)],
             "claim_files": sorted(run_dir.glob(CLAIM_GLOB)),
-            "block_files": sorted(run_dir.glob(BLOCK_GLOB))}
+            "block_files": sorted([*run_dir.glob(BLOCK_GLOB), *run_dir.glob(CHUNK_GLOB)])}
 
 
 def clear_scratch(run_dir: Path, total: int, mode: str) -> dict:
@@ -1140,25 +1206,30 @@ def clear_scratch(run_dir: Path, total: int, mode: str) -> dict:
                   "seconds": round(time.perf_counter() - t0, 2)}
 
 
-def _judge_claimed(job: Job, every: list[str], d: Path, why: Callable[[int], str]) -> list[str]:
+def _judge_claimed(job: Job, every: list[str], d: Path, why: Callable[[int], str],
+                   chunked: bool = False) -> list[str]:
     """A claimed split run once every worker has exited: every block of the run must be on
     disk exactly once across the worker directories. A block that is missing was either
     claimed by a worker that never wrote it (the claim file names the worker) or never claimed
     at all (every worker stopped before reaching it); a block written twice means the exclusive
-    create did not hold, which the platforms do not do, and is reported for what it is."""
+    create did not hold, which the platforms do not do, and is reported for what it is. In a
+    run ``chunked``, ``every`` names the chunks and the same holds of them."""
+    unit = "chunk" if chunked else "block"
+    of_claim = chunk_of_claim if chunked else block_of_claim
     found: dict[str, list[int]] = {}
     for w in range(1, job.split + 1):
-        for p in job.worker_dir(w).glob(BLOCK_GLOB):
+        for p in job.worker_dir(w).glob(CHUNK_GLOB if chunked else BLOCK_GLOB):
             found.setdefault(p.name, []).append(w)
     claimed_by: dict[str, int] = {}
     for p in d.glob(CLAIM_GLOB):
         try:
-            claimed_by[block_of_claim(p.name)] = int(p.read_text(encoding="ascii").split()[0])
+            claimed_by[of_claim(p.name)] = int(p.read_text(encoding="ascii").split()[0])
         except (OSError, ValueError, IndexError):
-            claimed_by[block_of_claim(p.name)] = 0
+            claimed_by[of_claim(p.name)] = 0
     problems = []
     unwritten: dict[int, list[str]] = {}
     unclaimed = []
+    owed = set(every)
     for n in every:
         if n in found:
             continue
@@ -1168,16 +1239,16 @@ def _judge_claimed(job: Job, every: list[str], d: Path, why: Callable[[int], str
             unclaimed.append(n)
     for w, names in sorted(unwritten.items()):
         who = f"process {w}" if w else "a process"
-        problems.append(f"{who}: {len(names)} claimed {'block' if len(names) == 1 else 'blocks'}"
+        problems.append(f"{who}: {len(names)} claimed {unit if len(names) == 1 else unit + 's'}"
                         f" not written, {names[0]} first ({why(w) if w else 'claim unreadable'})")
     if unclaimed:
-        problems.append(f"{len(unclaimed)} {'block' if len(unclaimed) == 1 else 'blocks'} never "
+        problems.append(f"{len(unclaimed)} {unit if len(unclaimed) == 1 else unit + 's'} never "
                         f"claimed, {unclaimed[0]} first ({why(1)})")
     for n, ws in sorted(found.items()):
         if len(ws) > 1:
             problems.append(f"{n} written by processes {' and '.join(map(str, ws))}")
-        elif n not in every:
-            problems.append(f"{n} is not a block of this run")
+        elif n not in owed:
+            problems.append(f"{n} is not a {unit} of this run")
     return problems
 
 

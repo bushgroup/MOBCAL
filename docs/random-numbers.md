@@ -25,17 +25,18 @@ numbers before it. Its uniforms resolve 2^−52, and none is exactly 0 or 1.
 
 ## Why there are two
 
-A divided run, i.e., one calculation run as several processes
-([Divided runs](large-ions.md#divided-runs)), gives each process a share of the blocks of
-trajectories, and each process must reach its own blocks with the random number stream in the
-state the serial run would have reached. Under RANLUX a process gets there by drawing through
-every block that is not its own, whereas under Philox it moves the draw count past them in one
-step. On one 40-core workstation (Windows 11, MSYS2 gfortran 16.2.0, October 2026) the
-draw-through cost each process about 2 s, 23 % of the 8.8 s that a process took when choline in
-helium, 185 s as one process, was divided among 40, and the run that combines the blocks pays it
-once more. The saving is not the reason for the second generator. Under Philox a divided run
-equals the serial run by construction, for any number of processes, whereas under RANLUX it does
-so because the draw-through repeats the serial stream exactly, which the test suite has to check.
+A divided run, i.e., one calculation run as several processes ([Divided
+runs](large-ions.md#divided-runs)), gives each process a share of the blocks of trajectories, and
+each process must reach its own blocks with the random number stream in the state the serial run
+would have reached. Under RANLUX a process gets there by drawing through every block that is not
+its own, whereas under Philox it moves the draw count past them in one step. When the processes
+take the blocks in chunks, the same holds of each chunk. On one 40-core workstation (Windows 11,
+MSYS2 gfortran 16.2.0, October 2026) the draw-through cost each process about 2 s, 23 % of the 8.8
+s that a process took when choline in helium, 185 s as one process, was divided among 40, and the
+run that combines the blocks pays it once more. The saving is not the reason for the second
+generator. Under Philox a divided run equals the serial run by construction, for any number of
+processes, whereas under RANLUX it does so because the draw-through repeats the serial stream
+exactly, which the test suite has to check.
 
 ## Choosing one
 

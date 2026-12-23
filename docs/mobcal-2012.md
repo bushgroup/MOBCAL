@@ -197,13 +197,13 @@ nitrogen calculation of several coordinate sets of an ion containing silicon rep
 
 ## Divided runs
 
-A run divided among processes with `--split` adds one line per coordinate set to the output and
-moves the diagnostics of failed trajectories, and the lines of trajectories lost in the Monte Carlo,
-out of it, as it does for any ion ([The output of a divided
-run](large-ions.md#the-output-of-a-divided-run)). With those lines set aside, a run of choline
-divided among 20 processes differs from its reference in the same 41 lines as the run as one
-process, in both gases, and the count of failed trajectories in the SUMMARY and every number are the
-2012 ones.
+A run divided among processes with `--split` adds one line per coordinate set to the output, or two
+when it takes its blocks in chunks, and moves the diagnostics of failed trajectories, and the lines
+of trajectories lost in the Monte Carlo, out of it, as it does for any ion ([The output of a
+divided run](large-ions.md#the-output-of-a-divided-run)). With those lines set aside, a run of
+choline divided among 20 processes differs from its reference in the same 41 lines as the run as
+one process, in both gases, and the count of failed trajectories in the SUMMARY and every number
+are the 2012 ones.
 
 ## The 2012 program itself
 

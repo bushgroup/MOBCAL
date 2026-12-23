@@ -1,20 +1,33 @@
 """mobcal.run with ``split``, through the stand-in binary: the worker directories, the block
 files, the combining run, progress, a worker that leaves a block unwritten, and the claimed
 dealing: the claim files, the judgement (a claimed block not written, a block never claimed, a
-block written twice) and stale claims."""
+block written twice) and stale claims; and the same of a run that takes its blocks in chunks."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
 
-from mobcal.io.block import BLOCKS_PER_SET, Block, block_of_claim, claim_name, expected_names
+from mobcal.io.block import (
+    BLOCKS_PER_SET,
+    CHUNK_MARKER,
+    Block,
+    Chunk,
+    all_chunk_names,
+    block_of_claim,
+    chunk_of_claim,
+    claim_name,
+    expected_names,
+)
 from mobcal.io.infile import InFile
 from mobcal.io.outfile import OutFile
-from mobcal.run import Job, run_many, run_one
+from mobcal.run import Job, chunk_of, run_many, run_one
+from mobcal.settings import DEFAULTS
 from test_run import launcher, write_input
 
 FAKE = Path(__file__).resolve().parent / "fake_mobcal.py"
@@ -184,3 +197,124 @@ def test_a_static_job_claims_nothing(tmp_path):
 
 def test_the_stand_in_is_run_by_the_test_interpreter():
     assert FAKE.is_file() and sys.executable
+
+
+# --- blocks in chunks ---------------------------------------------------------------------
+
+CHUNKED = DEFAULTS.replace(itn=2, inp=5, imp=100)  # 10 blocks of 100
+
+
+@pytest.mark.parametrize("generator", ["ranlux", "philox"])
+def test_a_chunked_split_job_gives_the_serial_result(tmp_path, generator):
+    inp = write_input(tmp_path / "ok.mfj", "ok")
+    serial = run_one(Job(inp, "he", 5013489, tmp_path / "serial", generator=generator,
+                         settings=CHUNKED), launcher)
+    job = Job(inp, "he", 5013489, tmp_path / "runs", split=3, generator=generator,
+              settings=CHUNKED, scratch="keep", chunk=30)
+    seen: list[tuple[int, int]] = []
+    r = run_one(job, launcher, blocks=lambda j, n, t: seen.append((n, t)))
+    assert r.ok and r.message == "", r.message
+    assert r.cross_sections == serial.cross_sections
+    d = job.run_dir
+    assert (d / CHUNK_MARKER).read_text(encoding="ascii") == "30\n"
+    every = all_chunk_names(1, 10, 100, 30)
+    assert len(every) == 40 and every[3] == "chunk-001-00001-000004.dat"
+    claims = sorted(p.name for p in d.glob("claim-*"))
+    assert [chunk_of_claim(c) for c in claims] == every
+    owners = {chunk_of_claim(c): int((d / c).read_text()) for c in claims}
+    written = {p.name: w for w in (1, 2, 3) for p in job.worker_dir(w).glob("chunk-*.dat")}
+    assert written == owners
+    assert sorted(p.name for p in d.glob("chunk-*.dat")) == every
+    assert not list(d.glob("block-*.dat"))
+    last = Chunk.read(d / every[3])
+    assert (last.first, len(last.values), last.size, last.number) == (91, 10, 30, 4)
+    assert " chunks of     30 trajectories: integrated       0, read from files      40" in (
+        OutFile.read(r.output).lines)
+    # progress is in blocks, whole ones
+    assert seen[-1] == (10, 10) and all(t == 10 for _, t in seen)
+    rec = json.loads((d / "record.json").read_text(encoding="utf-8"))
+    assert rec["split"]["chunk"] == {"size": 30, "per_block": 4}
+    assert [int(x) for x in rec["split"]["claims"][0].split()] == [owners[n] for n in every]
+    assert sum(e["chunks"] for e in rec["split"]["workers"]) == 40
+    assert sum(e["blocks"] for e in rec["split"]["workers"]) == pytest.approx(10, abs=0.02)
+
+
+def test_a_chunked_runs_scratch_goes_with_the_blocks(tmp_path):
+    inp = write_input(tmp_path / "ok.mfj", "ok")
+    for mode in ("delete", "zip"):
+        job = Job(inp, "he", 7, tmp_path / mode, split=2, settings=CHUNKED, scratch=mode,
+                  chunk=50)
+        r = run_one(job, launcher)
+        assert r.ok, r.message
+        d = job.run_dir
+        assert not list(d.glob("chunk-*")) and not list(d.glob("claim-*"))
+        assert not list(d.glob("w0*")) and (d / CHUNK_MARKER).is_file()
+        rec = json.loads((d / "record.json").read_text(encoding="utf-8"))
+        assert rec["scratch"]["removed"] == {"worker_folders": 2, "claim_files": 20,
+                                             "block_files": 20}
+        assert rec["split"]["chunk"] == {"size": 50, "per_block": 2}
+        assert len(rec["split"]["claims"][0].split()) == 20
+        if mode == "zip":
+            with zipfile.ZipFile(d / "blocks.zip") as z:
+                assert sorted(z.namelist()) == all_chunk_names(1, 10, 100, 50)
+
+
+def test_a_claimed_chunk_a_worker_never_writes_fails_the_run(tmp_path):
+    job = Job(write_input(tmp_path / "x.mfj", "lazy"), "he", 1, tmp_path, split=2,
+              settings=CHUNKED, chunk=25)
+    r = run_one(job, launcher)
+    assert not r.ok and r.output is None
+    assert r.message.startswith("process 2: 1 claimed chunk not written, chunk-001-"), r.message
+    assert not (job.run_dir / "mobcal.out").exists()
+
+
+def test_chunks_no_worker_claims_fail_the_run(tmp_path):
+    job = Job(write_input(tmp_path / "x.mfj", "short 15"), "he", 1, tmp_path, split=2,
+              settings=CHUNKED, chunk=25)
+    r = run_one(job, launcher)
+    assert not r.ok
+    assert r.message.startswith("10 chunks never claimed, chunk-001-"), r.message
+
+
+def test_a_chunk_written_twice_fails_the_run(tmp_path):
+    job = Job(write_input(tmp_path / "x.mfj", "greedy"), "he", 1, tmp_path, split=2,
+              settings=CHUNKED, chunk=25)
+    r = run_one(job, launcher)
+    assert not r.ok
+    assert "chunk-001-00001-000001.dat written by processes 1 and 2" in r.message, r.message
+
+
+def test_stale_chunks_and_the_marker_are_removed_before_a_run(tmp_path):
+    inp = write_input(tmp_path / "x.mfj", "ok")
+    job = Job(inp, "he", 1, tmp_path, name="run", split=2, settings=CHUNKED, scratch="keep",
+              chunk=25)
+    assert run_one(job, launcher).ok
+    d = job.run_dir
+    (job.worker_dir(1) / "chunk-001-00001-000001.tmp").write_bytes(b"left by a stopped worker")
+    whole = dataclasses.replace(job, chunk=0)
+    r = run_one(whole, launcher)
+    assert r.ok, r.message
+    assert not (d / CHUNK_MARKER).exists() and not list(d.glob("chunk-*"))
+    assert not list(job.worker_dir(1).glob("chunk-*"))
+    assert len(list(d.glob("block-*.dat"))) == 10
+    assert not any(x.startswith(" chunks of") for x in OutFile.read(r.output).lines)
+
+
+def test_which_runs_take_chunks(tmp_path):
+    with pytest.raises(ValueError, match="chunk must be auto, 0 or a number"):
+        Job(Path("x.mfj"), "he", 1, Path("runs"), split=2, chunk=-1)
+    with pytest.raises(ValueError, match="chunk must be auto, 0 or a number"):
+        Job(Path("x.mfj"), "he", 1, Path("runs"), split=2, chunk="yes")
+    job = Job(Path("x.mfj"), "n2", 1, Path("runs"), split=40,
+              settings=DEFAULTS.replace(itn=2))
+    assert job.chunk == "auto"
+    # the 433-atom ion in nitrogen at 2/40/1000: the costliest block is above the even share
+    # from 20 processes up, and the chunk is half the share or less
+    assert [chunk_of(dataclasses.replace(job, split=w), 433, 1) for w in (10, 20, 40)] == [
+        0, 446, 223]
+    assert chunk_of(dataclasses.replace(job, dealing="static"), 433, 1) == 0
+    assert chunk_of(dataclasses.replace(job, split=None), 433, 1) == 0
+    assert chunk_of(dataclasses.replace(job, chunk=0), 433, 1) == 0
+    assert chunk_of(dataclasses.replace(job, chunk=7), 433, 1) == 7
+    # choline at the 2012 counts has ten blocks a point: no share is under a block
+    assert chunk_of(Job(Path("x.mfj"), "he", 1, Path("runs"), split=40), 21, 1) == 0

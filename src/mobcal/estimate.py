@@ -11,7 +11,8 @@ once, between them (``Cost.search``, ``Cost.shared``); and its workers, claiming
 velocity point first, end within a fraction of a block of each other unless one block outlasts
 the even share. Its wall is therefore ``2 * (prologue - search) + shared(W) + max(trajectories
 / W, floor)``, the floor being the costliest block (the slowest velocity point's, ``SLOWEST``
-times the mean block, summed over the sets), and ``shared(W)`` the search divided among W
+times the mean block, summed over the sets) or, where the workers take the blocks in chunks,
+the costliest chunk, and ``shared(W)`` the search divided among W
 processes, ``search * (1 / W + SEARCH_SERIAL) + SEARCH_FILES * W``: the steps of one velocity
 point run at once, the points one after another, and the files that carry them cost each
 process a tenth of a second for each process there is. Measured on the 433-atom protein ion
@@ -28,9 +29,15 @@ is what it was before the search could be shared, ``2 * prologue + max(trajector
 floor)``. Measured (lab record, task 47: the claimed dealing on one workstation, choline in
 helium and nitrogen at W = 10, 20 and 40 and a 433-atom protein ion in nitrogen at W = 20 and
 40) this is within -14 to +4 % of every wall given each run's own costs; without the floor the
-protein ion at W = 40 was 39 % under. Splitting therefore pays when the trajectories dominate
-and not when the prologue does (the 2000 release's example at ``imp`` 25 is the latter), not
-past ``trajectories / floor`` processes, and never past about 25 times however many are given.
+protein ion at W = 40 was 39 % under. All these walls are of whole blocks. Splitting therefore
+pays when the trajectories dominate and not when the prologue does (the 2000 release's example
+at ``imp`` 25 is the latter), and not past ``trajectories / floor`` processes.
+
+Under the claimed dealing a run whose costliest block is above the even share takes its blocks
+in chunks (``chunk_size``): of the size that keeps the costliest chunk within ``CHUNK_SHARE``
+of that share, at most ``CHUNKS_MAX`` to a block. Its floor is then the costliest chunk
+(``chunk_part``), which holds the wall only past ``CHUNKS_MAX`` times as many processes. Whole
+blocks remain where the costliest is within the share, and under the static dealing.
 
 ``COSTS`` holds the measured points per gas: atoms, the prologue per set at the 2012 ``inum``,
 and seconds per trajectory, on one workstation (Windows 11, 2 x 18 cores, 72 threads, MSYS2
@@ -67,13 +74,14 @@ hyperthread busy as well each run takes about 1.5 times as long.
 ``allocate`` is ``--split auto`` and the window's default, in one of three ``MODES``, counting
 physical cores (``mobcal.run.cores``). A run is split only when the model says that saves at
 least a fifth of its wall (``MIN_GAIN``), and across at most ``MAX_SPLIT`` processes, the
-blocks it has, and ``trajectories / floor`` rounded up.
+blocks it has, and ``trajectories / floor`` rounded up, the floor a block's or, for a run that
+may take chunks, the smallest chunk's.
 
 - ``throughput``: with at least as many runs as cores, one process per run; with fewer, every
   run at once, each split across its share of the cores. Nothing finishes before the first
   wave, which on a long batch is hours.
-- ``in-order``: one run at a time across every core it can use; cores it cannot use (the floor
-  cap) take further runs at the same split.
+- ``in-order``: one run at a time across every core it can use; cores it cannot use (its
+  blocks, or the floor cap) take further runs at the same split.
 - ``balanced`` (the default): the fewest runs at once whose share of the cores keeps every
   run's efficiency, serial wall / (W * split wall), at least ``BALANCE``; a batch of no more
   runs than that is run as ``throughput`` runs it. On 40 cores choline in helium goes two at a
@@ -140,6 +148,8 @@ SEARCH_FILES = 0.1  # seconds per process that the files of a shared search cost
 MAX_SPLIT = 40  # past this the shares are under ten blocks and the prologue paid twice dominates
 MIN_GAIN = 0.8  # split only when the split wall is at most this fraction of the serial wall
 BALANCE = 0.7  # the balanced mode's least efficiency, serial wall / (W * split wall)
+CHUNKS_MAX = 20  # the most chunks a divided run takes a block in
+CHUNK_SHARE = 0.5  # of the even share that the costliest chunk may be
 
 # What takes the time before the first trajectory, as ``describe`` says it. Only the helium
 # program runs the projection pass (MOBIL4); in nitrogen the b2max search is nearly all of it.
@@ -195,20 +205,56 @@ class Cost:
             return self.prologue
         return self.prologue - self.search + self.shared(split)
 
-    def wall(self, split: int | None = None) -> float:
+    def wall(self, split: int | None = None, chunk: float = 1.0) -> float:
+        """The wall of the run, serial or divided among ``split`` processes; ``chunk`` is the
+        part of a block its workers take at a time (``chunk_part``), 1 for whole blocks."""
         if not split or split == 1:
             return self.prologue + self.trajectories
         return (2 * (self.prologue - self.search) + self.shared(split)
-                + max(self.trajectories / split, self.floor))
+                + max(self.trajectories / split, self.floor * chunk))
 
-    def efficiency(self, split: int) -> float:
+    def efficiency(self, split: int, chunk: float = 1.0) -> float:
         """Serial wall / (W * split wall): 1 for a run that loses nothing to the split."""
-        return self.wall() / (split * self.wall(split))
+        return self.wall() / (split * self.wall(split, chunk))
 
     @property
     def widest(self) -> float:
         """The split past which the floor holds the wall: trajectories / floor."""
         return self.trajectories / self.floor if self.floor else math.inf
+
+
+def chunk_size(c: Cost, split: int, imp: int) -> int:
+    """The trajectories per chunk for a run divided among ``split`` processes under the
+    claimed dealing, 0 for whole blocks. A run takes its blocks in chunks only where its
+    costliest block is more than the even share, ``trajectories / split``; the size is the
+    largest that keeps the costliest chunk within ``CHUNK_SHARE`` of that share, and no
+    smaller than gives ``CHUNKS_MAX`` chunks a block."""
+    share = c.trajectories / split
+    if split < 2 or imp < 2 or c.floor <= share:
+        return 0
+    size = int(imp * CHUNK_SHARE * share / c.floor)
+    return min(max(size, math.ceil(imp / CHUNKS_MAX), 1), imp - 1)
+
+
+def chunk_part(job: Job, c: Cost, split: int | None) -> float:
+    """The part of a block the workers of ``job`` divided among ``split`` processes take at a
+    time: 1 for whole blocks, else the chunk size over ``imp`` (``mobcal.run.chunk_of``'s rule,
+    from the cost)."""
+    imp = job.settings.imp
+    if not split or split < 2 or job.dealing != "claimed":
+        return 1.0
+    size = chunk_size(c, split, imp) if job.chunk == "auto" else job.chunk
+    return min(size, imp) / imp if size else 1.0
+
+
+def _widest(job: Job, c: Cost) -> float:
+    """The split past which the costliest unit of work holds the wall: a block
+    (``Cost.widest``), or the smallest chunk a run that takes chunks is given."""
+    if job.dealing != "claimed" or job.chunk == 0 or job.settings.imp < 2:
+        return c.widest
+    if job.chunk != "auto":
+        return c.widest * job.settings.imp / min(job.chunk, job.settings.imp)
+    return c.widest * min(CHUNKS_MAX, job.settings.imp)
 
 
 def model_of(gas: str, exp6: bool) -> str:
@@ -284,7 +330,8 @@ def plan(jobs: Sequence[Job], workers: int, cpus: int | None = None,
     any other input is read."""
     sizes = {} if sizes is None else sizes
     costs = [job_cost(j, sizes) for j in jobs]
-    walls = tuple(None if c is None else c.wall(j.split) for j, c in zip(jobs, costs, strict=True))
+    walls = tuple(None if c is None else c.wall(j.split, chunk_part(j, c, j.split))
+                  for j, c in zip(jobs, costs, strict=True))
     seconds = _makespan([w or 0.0 for w in walls], workers)
     prologue, gas = max(((c.before(j.split), model_of(j.gas, j.exp6))
                          for j, c in zip(jobs, costs, strict=True) if c is not None),
@@ -298,8 +345,8 @@ def _split(job: Job, c: Cost | None, share: int) -> int | None:
     its blocks and the floor's widest split, and only when it saves ``1 - MIN_GAIN``."""
     if c is None:
         return None
-    w = min(share, MAX_SPLIT, job.settings.blocks_per_set, math.ceil(c.widest))
-    return w if (w > 1 and c.wall(w) <= MIN_GAIN * c.wall()) else None
+    w = min(share, MAX_SPLIT, job.settings.blocks_per_set, math.ceil(_widest(job, c)))
+    return w if (w > 1 and c.wall(w, chunk_part(job, c, w)) <= MIN_GAIN * c.wall()) else None
 
 
 def _balanced_runs(jobs: Sequence[Job], costs: Sequence[Cost | None], cpus: int) -> int:
@@ -307,8 +354,8 @@ def _balanced_runs(jobs: Sequence[Job], costs: Sequence[Cost | None], cpus: int)
     ``BALANCE``; a job that would not split constrains nothing."""
     for n in range(1, cpus + 1):
         splits = [_split(j, c, cpus // n) for j, c in zip(jobs, costs, strict=True)]
-        if all(w is None or c.efficiency(w) >= BALANCE
-               for w, c in zip(splits, costs, strict=True)):
+        if all(w is None or c.efficiency(w, chunk_part(j, c, w)) >= BALANCE
+               for j, w, c in zip(jobs, splits, costs, strict=True)):
             return n
     return cpus
 

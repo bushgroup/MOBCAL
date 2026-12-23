@@ -1914,6 +1914,17 @@ c
       iread=0
       iempt=0
 c
+c     in a divided run whose directory holds the file block-chunks the
+c     claiming workers take each block in chunks of that many
+c     trajectories, and the combining run reads a block from its
+c     chunks (mobcal_chunk.inc)
+c
+      ichk=0
+      if(iwtot.gt.0) call chkask(ichk)
+      if(ichk.gt.imp) ichk=imp
+      kchi=0
+      kchr=0
+c
 c     the blocks are visited cycle-major, the order of the random
 c     stream, except by a claiming worker at Philox (ipm = 1), which
 c     visits them point-major, the slowest velocity point's blocks
@@ -1963,6 +1974,15 @@ c
       ifbeg=ifailc
       write(fnblk,'(a,i3.3,a,i5.5,a)') 'block-',iic,'-',kblk,'.dat'
       if(iwtot.eq.0) goto 3990
+      if(ichk.gt.0.and.iclaim.eq.1) then
+      call chkwrk(ichk,imp,itn,inp,iic,ic,ig,kblk,
+     ?kdraw0+kper*((ic-1)*inp+ig-1),v,b2max(ig),ro,t,ang,jch)
+      kchi=kchi+jch
+      temp1=0.d0
+      temp2=0.d0
+      iempt=iempt+1
+      goto 3995
+      endif
       if(iclaim.eq.1) then
 c     claiming: the block is this worker's if it creates the claim
 c     file first; the create is exclusive, so exactly one worker does
@@ -1990,6 +2010,12 @@ c     file first; the create is exclusive, so exactly one worker does
       temp1=0.d0
       temp2=0.d0
       inquire(file=fnblk,exist=lblk)
+      if(.not.lblk.and.ichk.gt.0.and.iwme.eq.0) then
+      call chkrd(ichk,imp,itn,inp,iic,ic,ig,kblk,b2max(ig),t,temp1,
+     ?temp2,ifblk,jch)
+      kchr=kchr+jch
+      goto 3986
+      endif
       if(.not.lblk) then
       if(iwme.eq.0) then
       write(8,691) fnblk
@@ -2023,6 +2049,7 @@ c     generator and settings
       close(8)
       stop 1
       endif
+ 3986 continue
       iread=iread+1
       ifailc=ifailc+ifblk
       goto 3995
@@ -2086,6 +2113,9 @@ c
       if(iclaim.eq.1.and.ipm.eq.0) write(8,695) 'cycle'
       if(iclaim.eq.1.and.ipm.eq.1) write(8,695) 'point'
   695 format(1x,'blocks claimed as reached, visited ',a,'-major')
+      if(ichk.gt.0) write(8,696) ichk,kchi,kchr
+  696 format(1x,'chunks of',i7,' trajectories: integrated',i8,
+     ?', read from files',i8)
 c
 c     calculate running averages
 c
@@ -2903,3 +2933,4 @@ c
       include 'mobcal_rng.inc'
       include 'mobcal_settings.inc'
       include 'mobcal_b2max.inc'
+      include 'mobcal_chunk.inc'

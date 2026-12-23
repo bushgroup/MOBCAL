@@ -42,7 +42,11 @@ one is missing, and otherwise writes the ``ok`` output (or ``sets N``) with the 
 ``blocks of imp trajectories`` line. With ``W w claim`` the worker claims blocks as the program
 does, creating ``../claim-<set>-<k>`` exclusively before each block and integrating the block
 only when the create succeeds, in stream order (``ranlux``) or point-major order (``philox``),
-and prints the program's ``blocks claimed as reached`` line.
+and prints the program's ``blocks claimed as reached`` line. Where the run directory holds
+``block-chunks`` a claiming worker claims and writes each block's chunks of that many
+trajectories in place of the block, the combining run wants every chunk file of a block that
+has no block file, both print the program's ``chunks of`` line, and ``lazy``, ``short K`` and
+``greedy`` are of chunks.
 
 The output mimics the real file's shape where the driver reads it (the SUMMARY labels, the
 ``a30`` padding of the echoed input name, the ``E`` exponents, the multi-set tables) and is a
@@ -54,7 +58,19 @@ import sys
 import time
 from pathlib import Path
 
-from mobcal.io.block import Block, block_name, claim_name, owned
+from mobcal.io.block import (
+    CHUNK_MARKER,
+    Block,
+    Chunk,
+    block_name,
+    chunk_claim_name,
+    chunk_name,
+    chunk_range,
+    chunk_size,
+    chunks_per_block,
+    claim_name,
+    owned,
+)
 from mobcal.settings import DEFAULTS, RENDERED, SettingsError, read_rendered
 
 
@@ -154,6 +170,10 @@ def main() -> int:
         total, me = split
         done = read_blocks = empty = 0
         claims = 0
+        marker = Path(".." if me else ".") / CHUNK_MARKER
+        size = chunk_size(marker) if marker.is_file() and (claiming or me == 0) else 0
+        per_block = chunks_per_block(settings.imp, size) if size else 0
+        chunks_done = chunks_read = 0
         for s in range(1, sets + 1):
             lines += open_set(s, sets)
             # the walk: stream order (cycle-major), or point-major for a claiming Philox worker
@@ -161,6 +181,36 @@ def main() -> int:
             if claiming and generator == "ranlux":
                 ks.sort(key=lambda k: Block.cycle_point(k, settings.itn))
             for k in ks:
+                if size and claiming:  # the block in chunks
+                    for j in range(1, per_block + 1):
+                        if greedy:
+                            mine = True
+                        elif short is not None and claims >= short:
+                            mine = False
+                        else:
+                            mine = claim(chunk_claim_name(s, k, j), me)
+                            claims += mine
+                        if not mine or lazy and me == total and claims == 1:
+                            continue
+                        first, last = chunk_range(settings.imp, size, j)
+                        Chunk(s, *Block.cycle_point(k, settings.itn), seed, size, j,
+                              ((0.5, 0.25),) * (last - first + 1), 0, me, generator,
+                              settings).write(Path("."))
+                        chunks_done += 1
+                        if j == 1:
+                            lines += [lost_line(1, s, i) for i in range(lost_mc)
+                                      if i % blocks_per_set + 1 == k]
+                    empty += 1
+                    continue
+                if size and me == 0 and not Path(block_name(s, k)).is_file():
+                    for j in range(1, per_block + 1):
+                        if not Path(chunk_name(s, k, j)).is_file():
+                            lines.append(f" combining run: no file {chunk_name(s, k, j)} for "
+                                         "this chunk")
+                            return write(out, lines, 1)
+                    chunks_read += per_block
+                    read_blocks += 1
+                    continue
                 if claiming:
                     if greedy:
                         mine = True
@@ -195,6 +245,9 @@ def main() -> int:
         if claiming:
             walk = "point" if generator == "philox" else "cycle"
             lines.append(f" blocks claimed as reached, visited {walk}-major")
+        if size:
+            lines.append(f" chunks of{min(size, settings.imp):7d} trajectories: integrated"
+                         f"{chunks_done:8d}, read from files{chunks_read:8d}")
 
     else:
         for s in range(1, sets + 1):

@@ -133,38 +133,50 @@ process would have had ([Why there are two](random-numbers.md#why-there-are-two)
 file of 76 bytes for each block, which carries the sums of the block and the seed, the generator,
 and the six settings it was integrated under.
 
-When every block is written, the program runs once more in the run directory, as the combining
-run. It integrates nothing, reads the block files back, and makes the sums, the averages, and the
-SUMMARY with the statements that a run as one process uses. Its output is the output of the run,
-and it refuses a block from other settings as it refuses one from another seed or generator. The
-test suite runs choline in helium at 3 cycles of 7 velocity points divided among four processes,
-under both generators, and holds the combined output to that of one process line for line, apart
-from the lines a divided run adds; the same holds at the 2012 settings ([What the tests
-hold](mobcal-2012.md#what-the-tests-hold)).
+With few blocks for each process, the costliest block can take longer than the even share, i.e.,
+the time of all the trajectories divided by the number of processes, and the other processes would
+wait for it. Where the package estimates that it would, the processes take every block in chunks,
+at most 20 to a block, so that several of them integrate one block. The package writes the number
+of trajectories per chunk into the file `block-chunks` in the run directory, and chooses it to keep
+the costliest chunk within half the even share where 20 chunks to a block allow that. A process
+then writes a file `chunk-*.dat` for each chunk in place of the file for each block, with the two
+values that each trajectory adds to the sums, 24 bytes a trajectory. At the 2012 settings, a run
+divided among 40 processes or fewer takes whole blocks. The result is that of the run as one
+process either way.
 
-The blocks are shared among the processes in one of two ways, `--dealing claimed`, the default,
-or `--dealing static`. Claimed lets each process take the next block that no process has taken
-yet, so a process that finishes its blocks early keeps working until none is left, and a process
-slowed by other work on the computer does not set the time the run takes. Static gives each
-process a fixed share of the blocks, every W-th one over an index that mixes the velocity points.
-The result is the same under both: the trajectories of a block depend only on its place in the
-random stream, not on which process computes them, so the combined output is the output of one
-process either way. Under Philox a claiming process takes the slowest blocks first, which is what
-keeps the processes finishing together, whereas under RANLUX it can only take them in the order
-of the stream.
+When every block is written, the program runs once more in the run directory, as the combining run.
+It integrates nothing, reads the block or chunk files back, and makes the sums, the averages, and
+the SUMMARY with the statements that a run as one process uses. Its output is the output of the
+run, and it refuses a block or a chunk from other settings as it refuses one from another seed or
+generator. The test suite runs choline in helium at 3 cycles of 7 velocity points divided among
+four processes, under both generators, and holds the combined output to that of one process line
+for line, apart from the lines a divided run adds; the same holds at the 2012 settings ([What the
+tests hold](mobcal-2012.md#what-the-tests-hold)).
 
-A divided run fails as a whole when a block is missing. The message names the process that owed
-or claimed the block and gives the last line of its output, and the combining run never starts.
-A run that fails or is stopped keeps every file its processes wrote. A run that succeeds writes
-into its `record.json` what only the folders of its processes held ([The record of a
-run](results-folder.md#the-record-of-a-run)) and then removes those folders, the claim files of
-the claimed dealing, and the block files, which leaves the eight files of a run as one process
-and, when its processes shared the search for b_max (below), the small files of that search.
-With `--scratch zip` the block files are packed into `blocks.zip` instead, and unpacked into the
-run directory they let the program repeat the combining run there; with `--scratch keep` every
-file stays. `mobcal clean` removes the same files from the divided runs already in a folder, and
-it lists what it would remove until it is given `--apply`
-([`mobcal clean`](command-line.md#mobcal-clean)).
+The blocks are shared among the processes in one of two ways, `--dealing claimed`, the default, or
+`--dealing static`. Claimed lets each process take the next block that no process has taken yet, so
+a process that finishes its blocks early keeps working until none is left, and a process slowed by
+other work on the computer does not set the time the run takes. Static gives each process a fixed
+share of the blocks, every W-th one over an index that mixes the velocity points. The result is the
+same under both: the trajectories of a block depend only on its place in the random stream, not on
+which process computes them, so the combined output is the output of one process either way. Under
+Philox a claiming process takes the slowest blocks first, which is what keeps the processes
+finishing together, whereas under RANLUX it can only take them in the order of the stream. Only the
+claimed dealing takes blocks in chunks: each process then takes the next chunk that no process has
+taken. Under the static dealing every block is whole.
+
+A divided run fails as a whole when a block, or a chunk of one, is missing. The message names the
+process that owed or claimed it and gives the last line of its output, and the combining run never
+starts. A run that fails or is stopped keeps every file its processes wrote. A run that succeeds
+writes into its `record.json` what only the folders of its processes held ([The record of a
+run](results-folder.md#the-record-of-a-run)) and then removes those folders, the claim files of the
+claimed dealing, and the block or chunk files, which leaves the eight files of a run as one
+process, the file `block-chunks` when the run took its blocks in chunks, and, when its processes
+shared the search for b_max (below), the small files of that search. With `--scratch zip` the block
+or chunk files are packed into `blocks.zip` instead, and unpacked into the run directory they let
+the program repeat the combining run there; with `--scratch keep` every file stays. `mobcal clean`
+removes the same files from the divided runs already in a folder, and it lists what it would remove
+until it is given `--apply` ([`mobcal clean`](command-line.md#mobcal-clean)).
 
 Every process repeats the part of the calculation that precedes its first trajectory, and the
 combining run repeats it once more, except for the search for b_max where that search is long.
@@ -179,23 +191,23 @@ run does. `record.json` says which was done ([The record of a
 run](results-folder.md#the-record-of-a-run)). The files of the search stay in the run directory,
 and the package removes them when it runs the same calculation there again.
 
-A divided run therefore falls short of its number of processes by the part that is repeated, and
-it cannot finish before its costliest block of trajectories. To measure this before the processes
-shared the search, choline in nitrogen was run at 2 cycles, i.e., 80,000 trajectories, from 1 to
-72 processes on one 36-core workstation (Windows 11, MSYS2 gfortran 16.2.0, November 2026, under Philox with
-the claimed dealing, each time the shorter of two runs; lab record, task 32). It took 810 s as
-one process and 420, 217, 118, 97, 56, and 54 s divided among 2, 4, 8, 10, 20, and 40 processes,
-i.e., it ran 1.9, 3.7, 6.9, 8.3, 14.5, and 15.0 times faster. From 20 processes up the time is a
-floor that no number of processes lowers: the 6.6 s before the first trajectory, paid twice, and
-the 41 s of the costliest block. Divided among 72 processes, two to a core, the run took 63 s.
+A divided run therefore falls short of its number of processes by the part that is repeated, and a
+run of whole blocks cannot finish before its costliest block of trajectories. To measure this
+before the processes shared the search or took blocks in chunks, choline in nitrogen was run at 2
+cycles, i.e., 80,000 trajectories, from 1 to 72 processes on one 36-core workstation (Windows 11,
+MSYS2 gfortran 16.2.0, November 2026, under Philox with the claimed dealing, each time the shorter
+of two runs; lab record, task 32). It took 810 s as one process and 420, 217, 118, 97, 56, and 54 s
+divided among 2, 4, 8, 10, 20, and 40 processes, i.e., it ran 1.9, 3.7, 6.9, 8.3, 14.5, and 15.0
+times faster. From 20 processes up the time was a floor that no number of processes lowered: the
+6.6 s before the first trajectory, paid twice, and the 41 s of the costliest block. Divided among
+72 processes, two to a core, the run took 63 s.
 
-A 433-atom protein ion (from PDB 2MLT, 4+) reached its floor in the same way in those
-measurements. In nitrogen it ran
-12.2 times faster than as one process from 20 processes up (28,272 s, from one run, to 2,310 s).
-In helium it ran 7.1 times faster among 36 (741 s to 104 s), since there the part that every
-process repeats is 10 % of the run as one process. The gain of a divided run is therefore set by
-the costliest block and the repeated part, as fractions of the run, and not by the number of
-processes.
+A 433-atom protein ion (from PDB 2MLT, 4+) reached its floor in the same way in those measurements.
+In nitrogen it ran 12.2 times faster than as one process from 20 processes up (28,272 s, from one
+run, to 2,310 s). In helium it ran 7.1 times faster among 36 (741 s to 104 s), since there the part
+that every process repeats is 10 % of the run as one process. The gain of a run of whole blocks is
+therefore set by the costliest block and the repeated part, as fractions of the run, and not by the
+number of processes.
 
 Sharing the search shortens the repeated part. To measure by how much, the same protein ion was
 run in nitrogen at the same 2 cycles before and after the change (the same workstation, December
@@ -203,6 +215,11 @@ run in nitrogen at the same 2 cycles before and after the change (the same works
 processes together finished it in 59 s among 10, 41 s among 20, and 44 to 46 s among 40. The run
 took 3,371 s before and 2,729 s after among 10 processes, 2,205 s and 1,565 s among 20, and 2,237
 to 2,256 s and 1,628 to 1,713 s among 40, with the same output.
+
+Taking the blocks in chunks removes the floor of the costliest block. The gain is then set by the
+repeated part, by the even share of the trajectories, and by the costliest chunk, which is no
+smaller than a twentieth of the costliest block. At those 2 cycles in nitrogen, the package divides
+the protein ion above into whole blocks among 10 processes and into chunks among 20 or 40.
 
 ### Dividing a run by hand
 
@@ -231,16 +248,22 @@ choline in nitrogen among four processes:
    directory, above the folders of the processes. Only its name matters, and it can be empty.
    Without it each process makes the whole search itself. The result is the same with the file and
    without it.
-5. Start the program of the gas, `mobcal_he` or `mobcal_n2`, once in each of the four folders, and
+5. To have the processes take the blocks in chunks, make a file named `block-chunks` beside it that
+   holds the number of trajectories per chunk, e.g., `250`, and leave it there for the combining
+   run. Only a process with the word `claim` takes chunks. They shorten a run whose costliest block
+   takes longer than the even share, which this example does not need. The result is again the same
+   either way.
+6. Start the program of the gas, `mobcal_he` or `mobcal_n2`, once in each of the four folders, and
    wait until all four have ended. It takes no arguments and reads the files of the folder it is
    started in. `mobcal self-check` prints the folder that holds the two programs.
-6. Move the files `block-*.dat` from the four folders into the run directory, and start the
-   program there. This is the combining run, and its `mobcal.out` is the output of the
-   calculation.
+7. Move the files `block-*.dat`, or `chunk-*.dat` for a run in chunks, from the four folders into
+   the run directory, and start the program there. This is the combining run, and its `mobcal.out`
+   is the output of the calculation.
 
 Before a calculation is repeated in the same run directory, delete the files `claim-*`,
-`block-*.dat`, and `b2max-*` that the earlier one left. A claim file that is left there keeps its
-block from every process, and the combining run then stops for want of that block.
+`block-*.dat`, `chunk-*`, and `b2max-*` that the earlier one left, and `block-chunks` unless the
+repeat is to take the same chunks. A claim file that is left there keeps its block or chunk from
+every process, and the combining run then stops for want of it.
 
 ### The output of a divided run
 
@@ -251,16 +274,23 @@ ion. The combined output carries one line per coordinate set recording the block
  blocks of imp trajectories: integrated    0, read from files  400, empty    0 (worker  0 of 20)
 ```
 
-together with a blank line, and the diagnostic of a trajectory that failed energy conservation
-(`energy not conserved`, two lines and the blank line before them) is printed by the process that
-integrated it, in the output of that process, instead of in the combined output. A run that succeeds
-copies each of those pairs, with the number of its process, into the `diagnostics` list of the
-`split` block of its `record.json` before it removes the folders of its processes. The
-`trajectory lost` line of a trajectory of the Monte Carlo is likewise printed by the process that integrated it
-and is absent from the combined output, and a run that succeeds copies each into the `lost` list of
-the same block. The lines of trajectories lost in the search for b_max stay in the combined output,
-where the run as one process prints them. The count of failed trajectories in the SUMMARY, and every
-number, are those of the run as one process.
+together with a blank line. When the run took its blocks in chunks, a second line follows, such as
+
+```
+ chunks of    223 trajectories: integrated       0, read from files     400
+```
+
+and the first line counts each block read from its chunks as one block read. The diagnostic of a
+trajectory that failed energy conservation (`energy not conserved`, two lines and the blank line
+before them) is printed by the process that integrated it, in the output of that process, instead
+of in the combined output. A run that succeeds copies each of those pairs, with the number of its
+process, into the `diagnostics` list of the `split` block of its `record.json` before it removes
+the folders of its processes. The `trajectory lost` line of a trajectory of the Monte Carlo is
+likewise printed by the process that integrated it and is absent from the combined output, and a
+run that succeeds copies each into the `lost` list of the same block. The lines of trajectories
+lost in the search for b_max stay in the combined output, where the run as one process prints them.
+The count of failed trajectories in the SUMMARY, and every number, are those of the run as one
+process.
 
 ## How a batch uses the cores
 
@@ -286,16 +316,18 @@ A batch of no more runs than Balanced would put in flight runs them all at once,
 throughput does.
 
 In every mode a run is divided among at most 40 processes, and only when that saves at least a
-fifth of its time. A divided run gives the result of one process exactly, so the choice changes
-how long a batch takes and never a number. Since every process and the combining run repeat the
-part that precedes the first trajectory, apart from a search for b_max that they share, a divided
-run takes at least twice what is repeated. In the
-example of the 2000 release, which runs 25 trajectories per block, that part is about a third of
-the time of the run as one process, so dividing it saves at most a third
-([Reproducing MOBCAL 2000](mobcal-2000.md)). A divided run also cannot finish before its costliest
-block of trajectories, the one at the slowest velocity point, which costs 1.8 to 2.9 times the
-average block in helium and 3.6 to 4.5 times in nitrogen, so a run is never divided among more
-processes than that block lets it use.
+fifth of its time. A divided run gives the result of one process exactly, so the choice changes how
+long a batch takes and never a number. Since every process and the combining run repeat the part
+that precedes the first trajectory, apart from a search for b_max that they share, a divided run
+takes at least twice what is repeated. In the example of the 2000 release, which runs 25
+trajectories per block, that part is about a third of the time of the run as one process, so
+dividing it saves at most a third ([Reproducing MOBCAL 2000](mobcal-2000.md)). Under the static
+dealing a divided run also cannot finish before its costliest block of trajectories, the one at the
+slowest velocity point, which costs 1.8 to 2.9 times the average block in helium and 3.6 to 4.5
+times in nitrogen, so such a run is never divided among more processes than that block lets it use.
+Under the claimed dealing the processes take the blocks in chunks where that block would hold them
+up ([Divided runs](#divided-runs)), so there the limits are the 40 processes, the number of blocks,
+and the fifth of the time that dividing must save.
 
 ## The estimate
 

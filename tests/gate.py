@@ -112,7 +112,7 @@ def underived_2018(old: list[str], new: list[str], gas: str) -> list[tuple[str, 
     return underived_2000(old, new)
 
 
-PROVENANCE = re.compile(r"^ blocks of imp trajectories: ")
+PROVENANCE = re.compile(r"^ (blocks of imp trajectories: |chunks of +\d+ trajectories: )")
 CYCLE = (10, 10)
 """The one-cycle check's worker, (W, w). A split deals block k = (ig - 1)*itn + ic to worker
 (k - 1) mod W + 1, so at the 2012 ``itn = 10`` worker w of 10 integrates exactly cycle w."""

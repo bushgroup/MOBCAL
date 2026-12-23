@@ -1310,6 +1310,30 @@ def test_a_split_waits_on_its_costliest_block():
     assert two.floor == pytest.approx(2 * 3.615 * settings.DEFAULTS.imp * 1.01e-2)
 
 
+def test_chunks_take_the_costliest_block_below_the_even_share(tmp_path):
+    """The 433-atom ion in nitrogen at 2/40/1000, its costliest block 4.475 / 80 of the
+    trajectories: under a tenth of them, over a twentieth and over a fortieth."""
+    st = settings.resolve(itn=2)
+    c = estimate.cost(433, 1, "n2", st)
+    assert c.widest == pytest.approx(80 / 4.475)
+    # half the even share over the costliest block: 1000 * 0.5 * (80 / W) / 4.475
+    sizes = {10: 0, 20: 446, 40: 223}
+    assert {w: estimate.chunk_size(c, w, 1000) for w in sizes} == sizes
+    job = Job(CHOLINE, "n2", 1, tmp_path, settings=st)  # chunk_part reads its settings alone
+    assert [estimate.chunk_part(job, c, w) for w in (None, 1, 10, 20, 40)] == [
+        1, 1, 1, 0.446, 0.223]
+    # whole blocks where the run takes no chunks, and a size given rather than chosen
+    for how, part in (({"dealing": "static"}, 1), ({"chunk": 0}, 1), ({"chunk": 100}, 0.1),
+                      ({"chunk": 5000}, 1)):
+        assert estimate.chunk_part(dataclasses.replace(job, **how), c, 40) == part, how
+    # in chunks the wall is the even share's; in whole blocks the costliest block holds it
+    assert c.wall(40, 0.223) == pytest.approx(c.before(40) + c.trajectories / 40)
+    assert c.wall(40) == pytest.approx(c.before(40) + c.floor)
+    # no more than CHUNKS_MAX chunks a block, however far the block is above the share
+    assert estimate.chunk_size(estimate.Cost(0.0, 400.0, floor=400.0), 40, 1000) == (
+        1000 / estimate.CHUNKS_MAX)
+
+
 def test_allocation(tmp_path):
     """The throughput mode is the rule --split auto had before the modes."""
     jobs = [Job(CHOLINE, "he", s, tmp_path) for s in range(4)]
@@ -1329,11 +1353,14 @@ def test_allocation(tmp_path):
         lean = estimate.allocate([Job(CHOLINE, "he", 1, tmp_path, settings=st)], cpus=80,
                                  mode=mode)
         assert lean.jobs[0].split is None
-    # A split never exceeds what its costliest block lets it use, which is never more than
-    # the blocks there are to deal: 5 blocks, the slowest 1.8 times the mean in helium, so 3.
+    # A split never exceeds what its costliest unit of work lets it use, nor the blocks there
+    # are to deal. Of 5 blocks, the slowest 1.8 times the mean in helium, whole blocks let it
+    # use 3 processes (static, or claimed with chunk=0); in chunks, the default, the 5 blocks
+    # are the limit.
     st = settings.resolve(itn=1, inp=5, imp=100_000)
-    assert estimate.allocate([Job(CHOLINE, "he", 1, tmp_path, settings=st)],
-                             cpus=80).jobs[0].split == 3
+    for how, split in (({}, 5), ({"chunk": 0}, 3), ({"dealing": "static"}, 3)):
+        job = Job(CHOLINE, "he", 1, tmp_path, settings=st, **how)
+        assert estimate.allocate([job], cpus=80).jobs[0].split == split, how
     with pytest.raises(ValueError, match="mode must be one of"):
         estimate.allocate(jobs, cpus=8, mode="fastest")
 
@@ -1376,11 +1403,14 @@ def test_the_balanced_mode_keeps_its_efficiency(tmp_path):
 
 def test_cores_a_run_cannot_use_take_another_run(tmp_path):
     """Finish in order, a run whose costliest block caps its split leaves cores over, and they
-    take a further run at the same split: 40 blocks, the slowest 3.6 times the mean, so 12."""
+    take a further run at the same split: 40 blocks, the slowest 3.6 times the mean, so 12
+    where the blocks are whole. A claimed run takes them in chunks and uses all 40 cores."""
     st = settings.resolve(itn=1)
-    jobs = [Job(CHOLINE, "n2", s, tmp_path, settings=st) for s in range(4)]
-    p = estimate.allocate(jobs, cpus=40, mode=estimate.IN_ORDER)
-    assert p.workers == 3 and {j.split for j in p.jobs} == {12}
+    for how, workers, split in (({"dealing": "static"}, 3, 12), ({"chunk": 0}, 3, 12),
+                                ({}, 1, 40)):
+        jobs = [Job(CHOLINE, "n2", s, tmp_path, settings=st, **how) for s in range(4)]
+        p = estimate.allocate(jobs, cpus=40, mode=estimate.IN_ORDER)
+        assert p.workers == workers and {j.split for j in p.jobs} == {split}, how
 
 
 def test_cores_are_physical_with_a_fallback(monkeypatch):

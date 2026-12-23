@@ -59,22 +59,23 @@ FORTRAN_DIR = ROOT / "fortran"
 GASES = ("he", "n2")
 SOURCE = {"he": "mobcal_He.f", "n2": "mobcal_N2.f"}
 # Included by both sources: the element-table reader, the Philox4x32-10 generator, the atom
-# bound with the four common blocks it dimensions, the run-settings reader, and the b2max
-# search of a divided run.
+# bound with the four common blocks it dimensions, the run-settings reader, the b2max
+# search of a divided run, and the blocks of one in chunks.
 INCLUDES = ("mobcal_ljread.inc", "mobcal_rng.inc", "mobcal_arrays.inc", "mobcal_settings.inc",
-            "mobcal_b2max.inc")
+            "mobcal_b2max.inc", "mobcal_chunk.inc")
 
 # The 2012 files, as committed at bushgroup/MOBCAL-2012 tag v1.0 (commit 4f3be72) and copied
 # here from those blobs on 2026-10-21, LF line endings (see .gitattributes); the two sources
 # with the changes fortran/README.md lists under Changes, and the includes they share.
 SHA256 = {
-    "mobcal_He.f": "e95845be617ed560370acd062a4c8075fb55b7ed7577dddb9f11f2cf221849e5",
-    "mobcal_N2.f": "1e39f05321192c12215fdf96e8d04d551e012c234cb2a7fbc5be4d782ab7d016",
+    "mobcal_He.f": "db75c32be9d9374f46ba1cfb3cd2853eb34c57f42afa8d908904c4e87fcadb72",
+    "mobcal_N2.f": "4fa31fb1db66921cbfbf06be30ba102440b46eb507712b5edcd62bb612a90129",
     "mobcal_ljread.inc": "cb00ba6d51d4b86dbb1bbc9a6a005cc0d5dcff47e7fb0c84e949c8720336f9b7",
     "mobcal_rng.inc": "242d6da6e9b406623da9d1af050217613e724fc8fd1dbb3c2b005ae003c90202",
     "mobcal_arrays.inc": "6cfa5f8378315b1193dd154c9228f2b891165ee2437bef27f87833c2a9c6878a",
     "mobcal_settings.inc": "bbf0cc80941b277e31b4bd0e6d5108a0c260c56d38804365d5e16f4fc928f3bd",
     "mobcal_b2max.inc": "ea83b350be9bf97bad5d40831e7997bb58b9b9ce263927a13b695895b1e3b647",
+    "mobcal_chunk.inc": "948d897f2e223ef72f677822387bc62849826bdb03b5dbabe8977b4b6ad809d6",
     "Choline.mfj": "a4cf1c4a14a2a84c49eb9b369df81070f6978c6d9ecd320ea521dc094499d8db",
     "mobcal.in": "5b7804c2fe64b28b1466f9d5df473014d8b623d44efb5674ca3ad78203bc3ecb",
     "sample-output/Choline_He.out":

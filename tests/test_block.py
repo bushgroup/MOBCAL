@@ -7,12 +7,21 @@ import pytest
 
 from mobcal.io.block import (
     BLOCKS_PER_SET,
+    CHUNK_MARKER,
     GENERATOR_CODE,
     Block,
     BlockError,
+    Chunk,
+    all_chunk_names,
     all_names,
     block_name,
     block_of_claim,
+    chunk_claim_name,
+    chunk_name,
+    chunk_of_claim,
+    chunk_range,
+    chunk_size,
+    chunks_per_block,
     claim_name,
     expected_names,
     owned,
@@ -96,3 +105,39 @@ def test_the_claimed_dealings_names():
     assert claim_name(1, 7) == "claim-001-00007"
     assert block_of_claim("claim-002-00400") == "block-002-00400.dat"
     assert [block_of_claim(claim_name(s, k)) for s in (1, 2) for k in range(1, 22)] == every
+
+
+def test_a_chunk_file_round_trips_and_is_named_by_set_block_and_chunk(tmp_path):
+    s = DEFAULTS.replace(itn=3, inp=7, imp=100)
+    values = tuple((i / 10, i / 20) for i in range(10))
+    c = Chunk(2, 3, 5, 5013489, 30, 4, values, 2, 7, "philox", s)
+    assert (c.k, c.name, c.first) == (15, "chunk-002-00015-000004.dat", 91)
+    p = c.write(tmp_path)
+    # 76 bytes of header, 24 a trajectory, 16 of failures and count, as the program frames them
+    assert p.stat().st_size == 76 + 24 * 10 + 16
+    assert Chunk.read(p) == c
+    assert chunk_name(2, 15, 4) == p.name and chunk_claim_name(2, 15, 4) == "claim-002-00015-000004"
+    assert chunk_of_claim("claim-002-00015-000004") == p.name
+    p.write_bytes(p.read_bytes()[:-24])
+    with pytest.raises(BlockError, match="not a chunk file of 10 trajectories"):
+        Chunk.read(p)
+
+
+def test_the_chunks_of_a_block():
+    assert [chunks_per_block(100, m) for m in (1, 25, 30, 99, 100, 250)] == [100, 4, 4, 2, 1, 1]
+    assert [chunk_range(100, 30, j) for j in (1, 2, 3, 4)] == [(1, 30), (31, 60), (61, 90),
+                                                               (91, 100)]
+    assert chunk_range(100, 250, 1) == (1, 100)
+    every = all_chunk_names(2, 21, 100, 30)
+    assert len(every) == 2 * 21 * 4 and every[0] == "chunk-001-00001-000001.dat"
+    assert every[-1] == "chunk-002-00021-000004.dat" and every == sorted(every)
+
+
+def test_the_marker_holds_the_chunk_size(tmp_path):
+    p = tmp_path / CHUNK_MARKER
+    p.write_text("250\n", encoding="ascii")
+    assert chunk_size(p) == 250
+    for bad in ("", "many\n", "0\n"):
+        p.write_text(bad, encoding="ascii")
+        with pytest.raises(BlockError):
+            chunk_size(p)
