@@ -16,8 +16,11 @@ inverse mobilities and the trajectory parameters the program prints. A program o
 MOBCAL writes the core and a block of its own ([For developers of other
 codes](#for-developers-of-other-codes)).
 
-Version 1 is frozen. Every later version of MOBCAL reads a version 1 file as this page
-describes it, and a change to what the file holds will be a new version number.
+Version 1 is frozen in its core and in every key it was published with. Every later version of
+MOBCAL reads a version 1 file as this page describes it, and a change to the core, or to the
+meaning of any key, will be a new version number. The `mobcal` block may gain optional keys within
+version 1. It has gained one, `lost_trajectories`, which files written by MOBCAL 2.2.1 and earlier
+do not have.
 
 The result file adds to the run directory and replaces nothing in it. `mobcal.out` is the output
 of the program itself and stays the evidence for every number, and `record.json` stays the
@@ -113,6 +116,7 @@ entry, the element table, and the lines of the SUMMARY shortened here:
     "parameters": {"name": "MOBCAL 2012 helium", "sha256": "6e19c7ce...", "shipped": true},
     "staged_input": {"name": "Choline.mfj", "sha256": "a4cf1c4a..."},
     "files": {"output": "mobcal.out", "record": "record.json", "console_log": "stdout.log"},
+    "lost_trajectories": {"total": 0, "search": 0, "monte_carlo": 0},
     "summary": {
       "program_version": "junkn.f",
       "input_file_name": "Choline.mfj",
@@ -135,8 +139,8 @@ entry, the element table, and the lines of the SUMMARY shortened here:
 }
 ```
 
-The whole document is 15.8 kB, of which the ion entry is 5.0 kB, the method entry 5.2 kB, most
-of it the element table, and the `mobcal` block 3.3 kB. The keys appear in the order this page
+The whole document is 16.0 kB, of which the ion entry is 5.0 kB, the method entry 5.2 kB, most
+of it the element table, and the `mobcal` block 3.4 kB. The keys appear in the order this page
 lists them, with two spaces of indent, LF line ends, and UTF-8, so two result files of the same
 calculation can be compared line by line.
 
@@ -275,11 +279,22 @@ choline reference abandoned 3 of 400,000 and its cross section is the reference 
 | `parameters` | the element table, or the exp-6 table: `name`, `sha256` of the file, `shipped` ([The element tables](parameters.md)) |
 | `staged_input` | `name` and `sha256` of the `.mfj` the program read, as named in the run directory |
 | `files` | the names, within the run directory, of the program output (`output`), the run record (`record`), and the program console output (`console_log`) |
+| `lost_trajectories` | the trajectories the program abandoned at its step limit (below), or `null` exactly when `results` is; optional |
 | `summary` | everything else the SUMMARY block prints, typed (below), or `null` exactly when `results` is |
 
 `staged_input` is the file the program read. For a `.mfj` input it is the bytes of the input
 itself, and for an ion file it is the `.mfj` written from it for the table and gas of the run, so
 its hash changes with the table where the hash of the ion file does not.
+
+The program abandons a trajectory that takes more than 30,000 integration steps and counts it with a
+deflection of 90°, printing a line for each ([How charged and how large an ion can
+be](large-ions.md#how-charged-and-how-large-an-ion-can-be)). `lost_trajectories` is the count of
+those lines over every conformer: `total`, and of these `search`, those of the search for the
+largest impact parameter, and `monte_carlo`, those that enter the cross section. They are not among
+the `failed` trajectories of `results`, which the program counts separately. `search` and
+`monte_carlo` are both `null` when a run as one process lost trajectories in a conformer after the
+first, where the output does not tell the two apart. A file without the key did not count them, and
+its output can be searched for `trajectory lost`.
 
 | Key of `summary` | Value |
 |---|---|
@@ -424,18 +439,20 @@ The machine-readable schema is
 [`src/mobcal/io/result.schema.json`](../src/mobcal/io/result.schema.json) (JSON Schema, draft
 2020-12), under the same `$id` pattern as the schemas of the ion file and the method file. An
 installed copy of MOBCAL carries all three among its own files, under `mobcal/io/` and
-`mobcal/methods/`, so a result file can be checked against the schemas of the version that
-wrote it without the source code or a network. The schema refuses a key it does not define, a
-unit string other than that of its key, a status that does not match its `message` and
-`results`, and a nitrogen result with a cross section other than `TM`. The embedded ion and
-method documents are checked by reference to the schemas of their own formats: the references
-`ion.schema.json` and `../methods/method.schema.json` resolve, against the `$id` of this schema,
-to exactly the `$id` of [`src/mobcal/io/ion.schema.json`](../src/mobcal/io/ion.schema.json)
-and [`src/mobcal/methods/method.schema.json`](../src/mobcal/methods/method.schema.json), so a
-validator given the three schemas checks a whole result file. The rules of those two formats
-that a schema cannot express (the charge sum of an ion, the trajectory budget of a method) are
-checked by MOBCAL when it reads an embedded document back, and a result file MOBCAL writes
-satisfies them, since each embedded document is one MOBCAL read to make the run.
+`mobcal/methods/`, so a result file can be checked against the schemas of the version that wrote it
+without the source code or a network. The schema of MOBCAL 2.2.1 and earlier does not define
+`lost_trajectories` and refuses a file that has it, although those versions read and unpack such a
+file. The schema refuses a key it does not define, a unit string other than that of its key, a
+status that does not match its `message` and `results`, and a nitrogen result with a cross section
+other than `TM`. The embedded ion and method documents are checked by reference to the schemas of
+their own formats: the references `ion.schema.json` and `../methods/method.schema.json` resolve,
+against the `$id` of this schema, to exactly the `$id` of
+[`src/mobcal/io/ion.schema.json`](../src/mobcal/io/ion.schema.json) and
+[`src/mobcal/methods/method.schema.json`](../src/mobcal/methods/method.schema.json), so a validator
+given the three schemas checks a whole result file. The rules of those two formats that a schema
+cannot express (the charge sum of an ion, the trajectory budget of a method) are checked by MOBCAL
+when it reads an embedded document back, and a result file MOBCAL writes satisfies them, since each
+embedded document is one MOBCAL read to make the run.
 
 In VS Code, a `json.schemas` entry maps the file pattern to the schema:
 
@@ -484,4 +501,4 @@ wrote it, since both work from the `mobcal` block of a calculation MOBCAL ran.
 `result.schema.json` is the schema of the file as MOBCAL writes it, with `software.name`, `gas`,
 and the two inputs fixed to those of MOBCAL. Another program writes its own schema, which keeps
 the keys, types, and unit strings of the core and replaces the `mobcal` block with its own. The
-keys of the core change only with the version number, as those of MOBCAL do.
+keys of the core change only with the version number.

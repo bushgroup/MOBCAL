@@ -808,6 +808,8 @@ def _run(args: argparse.Namespace) -> int:
 
     def progress(r: Result, done: int, total: int) -> None:
         print(f"[{done}/{total}] {r}", flush=True)
+        if r.warning:
+            print(f"warning: {r.job.label}: {r.warning}", file=sys.stderr, flush=True)
 
     def blocks(job: Job, n: int, total: int) -> None:
         if n and n % 40 == 0 or n == total:

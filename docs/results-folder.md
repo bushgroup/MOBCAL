@@ -87,18 +87,20 @@ file is moved, edited, or deleted.
 | `started`, `seconds` | The time the run started, to the second with its offset from UTC, and the seconds the program took. For a divided run the seconds run from the start of its first process to the end of its combining run. |
 | `returncode`, `status`, `message` | The exit status of the program; `ok`, `failed`, or `stopped`; and for a run that is not `ok`, the reason. |
 | `cross_sections`, `conformers` | The cross sections in Å², as the mean over the coordinate sets that the program reports, and the values for each coordinate set. Both are empty for a run that is not `ok`. |
+| `lost_trajectories` | The trajectories abandoned at the step limit, as the result file gives them ([The mobcal block](result-file.md#the-mobcal-block)); `null` for a run that is not `ok`. |
 | `output`, `console_log` | The names of the output file and the console file. |
 | `platform`, `python` | The operating system and the version of Python. |
 
-A divided run adds two blocks to its record. A run that got as far as its combining run has
-`split`, which holds what only the folders of its processes held. For each process, `workers`
-gives its number, its start and its end in seconds after `started`, the number of blocks it
-integrated, its exit status, and any line of its console file that the console file of the run
-lacks. Under the claimed dealing, `claims` gives for each coordinate set the numbers of the
-processes that integrated blocks 1 to `itn` × `inp`, in that order. `search` is `shared` when the
-processes made the search for the largest impact parameter once, between them, and `own` when each
-made it for itself ([Divided runs](large-ions.md#divided-runs)). `diagnostics` gives each
-energy-conservation diagnostic that a process printed, with the number of the process ([The
+A divided run adds two blocks to its record. A run that got as far as its combining run has `split`,
+which holds what only the folders of its processes held. For each process, `workers` gives its
+number, its start and its end in seconds after `started`, the number of blocks it integrated, its
+exit status, and any line of its console file that the console file of the run lacks. Under the
+claimed dealing, `claims` gives for each coordinate set the numbers of the processes that integrated
+blocks 1 to `itn` × `inp`, in that order. `search` is `shared` when the processes made the search
+for the largest impact parameter once, between them, and `own` when each made it for itself
+([Divided runs](large-ions.md#divided-runs)). `diagnostics` gives each energy-conservation
+diagnostic that a process printed, with the number of the process, and `lost` gives each line of a
+trajectory lost in the Monte Carlo, with the number of the process and the coordinate set ([The
 output of a divided run](large-ions.md#the-output-of-a-divided-run)).
 
 Every divided run has `scratch`, which names what the run kept of the files of its processes:

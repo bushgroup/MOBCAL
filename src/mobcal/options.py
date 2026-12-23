@@ -255,7 +255,8 @@ COLUMNS = {
         "EHS (Å²)": "The exact hard-sphere cross section, calculated in helium alone, and not "
                     "under the exp-6 potential.",
         "Status": "ok, or how many of the seeds failed or were stopped; for a failed run, the "
-                  "cell tooltip gives the reason.",
+                  "cell tooltip gives the reason, and for one that lost trajectories in the "
+                  "Monte Carlo, their number.",
         "Time": "The time the program took, summed over the seeds.",
     },
 }

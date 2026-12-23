@@ -27,6 +27,10 @@ line, its label:
                  (under the claimed dealing)
     short K      as ``ok``, but a claiming worker stops after K claims, so with W * K below the
                  block count some blocks are never claimed
+    lost S M [N] as ``ok``, or ``sets N`` for N sets, with S trajectories lost in the search and M
+                 in the Monte Carlo of each set, printed as the program prints them: the line
+                 that opens the Monte Carlo for the first set only, and in a split run the
+                 search's in every process and the Monte Carlo's in the worker whose block it is
     greedy       as ``ok``, but a claiming worker ignores the claims and writes every block, so
                  every block is written by every worker
 
@@ -113,6 +117,22 @@ def main() -> int:
     if mode in ("lazy", "greedy", "short"):
         mode = "ok"
 
+    lost_search, lost_mc = 0, 0
+    if mode == "lost":
+        lost_search, lost_mc = int(words[1]), int(words[2])
+        mode, arg = ("sets", words[3]) if len(words) > 3 else ("ok", None)
+
+    def open_set(s: int, sets: int) -> list[str]:
+        """What a set prints before its Monte Carlo: its number, the search, and for set 1 the
+        line that opens the Monte Carlo."""
+        out = ["", f" coordinate set ={s:5d}"] if sets > 1 else []
+        out += [lost_line(0, s, j) for j in range(lost_search)]
+        return out + ([f" number of complete cycles (itn) ={settings.itn:6d}"] if s == 1 else [])
+
+    def lost_line(where: int, s: int, j: int) -> str:
+        b = 1e-9 * (1 + where + s / 10 + j / 1000)
+        return f" trajectory lost: b ={b:11.4E} v ={90.0:11.4E}"
+
     lines = [f" input file name = {inp:<30}", f" input file label = {label:<30}",
              " number of coordinate sets =    1", " number of atoms =      21",
              " coordinates in angstroms", " using a calculated (non-uniform) charge distribution"]
@@ -135,6 +155,7 @@ def main() -> int:
         done = read_blocks = empty = 0
         claims = 0
         for s in range(1, sets + 1):
+            lines += open_set(s, sets)
             # the walk: stream order (cycle-major), or point-major for a claiming Philox worker
             ks = list(range(1, blocks_per_set + 1))
             if claiming and generator == "ranlux":
@@ -160,6 +181,8 @@ def main() -> int:
                           (seed % 1000 + s + k) / 1e3, 0.5, 0, generator,
                           settings).write(Path("."))
                     done += 1
+                    lines += [lost_line(1, s, j) for j in range(lost_mc)
+                              if j % blocks_per_set + 1 == k]
                 elif Path(block_name(s, k)).is_file():
                     read_blocks += 1
                 elif me == 0:
@@ -172,6 +195,10 @@ def main() -> int:
         if claiming:
             walk = "point" if generator == "philox" else "cycle"
             lines.append(f" blocks claimed as reached, visited {walk}-major")
+
+    else:
+        for s in range(1, sets + 1):
+            lines += open_set(s, sets) + [lost_line(1, s, j) for j in range(lost_mc)]
 
     tm = 50 + seed % 7 + (0.5 if generator == "philox" else 0)
     if split is not None and split[1] > 0:

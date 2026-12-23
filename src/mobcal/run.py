@@ -69,13 +69,13 @@ removed before any start.
 What a split run that succeeds leaves is ``Job.scratch``: ``delete`` (the default) writes
 ``record.json`` with ``split``, what only the worker folders hold (``harvest_split``: each
 worker's times, blocks and exit status, the claim map, the ``energy not conserved`` diagnostics
-the workers printed), and then removes the worker folders, the claim files and the block files
-(``clear_scratch``), adding to the record's ``scratch`` what went; ``zip`` packs the block files
-into ``blocks.zip`` instead of deleting them, so that unpacked into the folder they let the
-combining run be repeated; ``keep`` leaves every file, for measurement. A failed, stopped or
-refused run keeps everything. The removal's time is outside ``Result.seconds``, and a file it
-cannot remove is logged and left, never a failure; ``mobcal.clean`` removes it later, and
-applies the same rule to runs written before.
+and the Monte Carlo's ``trajectory lost`` lines the workers printed), and then removes the
+worker folders, the claim files and the block files (``clear_scratch``), adding to the record's
+``scratch`` what went; ``zip`` packs the block files into ``blocks.zip`` instead of deleting
+them, so that unpacked into the folder they let the combining run be repeated; ``keep`` leaves
+every file, for measurement. A failed, stopped or refused run keeps everything. The removal's
+time is outside ``Result.seconds``, and a file it cannot remove is logged and left, never a
+failure; ``mobcal.clean`` removes it later, and applies the same rule to runs written before.
 
 How many runs go at once by default is ``cores()``: the physical processor cores, psutil's
 count, not the logical processors that hyperthreading doubles (measured on a 40-core
@@ -357,6 +357,25 @@ class Result:
     table: tables.Table | None = dataclasses.field(default=None, compare=False, repr=False)
     stopped: bool = False  # ended by a Stop, not by itself
     waiting: bool = False  # never started: the batch was drained first (Stop.drain)
+    # the trajectories abandoned at the step limit (lost_trajectories); None without a SUMMARY
+    lost: dict[str, int | None] | None = None
+
+    @property
+    def warning(self) -> str:
+        """What a completed run's user should hear about its numbers, empty for nothing: the
+        trajectories lost in the Monte Carlo, each of which enters the cross section at 90
+        degrees. Losses known to be the b2max search's alone are recorded and not said here."""
+        if not self.lost:
+            return ""
+        n = self.lost["monte_carlo"]
+        if n is None:
+            n = self.lost["total"]
+            return (f"{n} {'trajectory' if n == 1 else 'trajectories'} lost, in the search for "
+                    "b_max or in the Monte Carlo; the output does not say which")
+        if n == 0:
+            return ""
+        return (f"{n} {'trajectory' if n == 1 else 'trajectories'} lost in the Monte Carlo, "
+                f"{'' if n == 1 else 'each '}counted with a deflection of 90°")
 
     @property
     def status(self) -> str:
@@ -783,7 +802,8 @@ def run_one(job: Job, launcher: Launcher | None = None, *,
         r, harvest = _run_split(job, command, staged, pset, _running, blocks, started)
     else:
         r = _run_serial(job, command, staged, pset, _running)
-    r = dataclasses.replace(r, parameters=pset.record(), table=pset)
+    r = dataclasses.replace(r, parameters=pset.record(), table=pset,
+                            lost=lost_trajectories(r, harvest))
     if (not r.ok and _running is not None and not _running.is_set()
             and r.returncode is not None and r.returncode < 0):
         _running.wait(SIGNALLED_GRACE)  # killed by the signal that is about to stop the batch?
@@ -948,6 +968,20 @@ ENERGY_LINE = " energy not conserved"  # mobil2's diagnostic of a failed traject
 # the 2012 nitrogen program has it commented out), followed by its gst2/theta/phi/gamma line
 
 
+def lost_trajectories(r: Result, harvest: dict | None) -> dict[str, int | None] | None:
+    """How many trajectories a run lost, ``total``, ``search`` and ``monte_carlo``, or None
+    without a SUMMARY. A serial run's are read from its output (``OutFile.lost_trajectories``,
+    which cannot always tell the last two apart); a divided run's combined output holds the
+    search's, and the harvest of its workers (``harvest_split``) the Monte Carlo's."""
+    if not r.ok:
+        return None
+    lost = OutFile.read(r.output).lost_trajectories
+    if harvest is None:
+        return lost
+    n = len(harvest["lost"])
+    return {"total": lost["total"] + n, "search": lost["total"], "monte_carlo": n}
+
+
 def _worker_dirs(run_dir: Path, total: int) -> list[tuple[int, Path]]:
     return [(w, run_dir / f"w{w:02d}") for w in range(1, total + 1)
             if (run_dir / f"w{w:02d}").is_dir()]
@@ -981,13 +1015,17 @@ def harvest_split(run_dir: Path, total: int, dealing: str, coordinate_sets: int,
     in order, space-separated (the static dealing's map is ``(k - 1) % W + 1``, so it is None).
     ``diagnostics``: each ``energy not conserved`` line of a worker's output and the line after
     it, with the worker, in worker order: the program prints them in the worker that integrated
-    the trajectory, never in the combined output."""
+    the trajectory, never in the combined output. ``lost``: the ``trajectory lost`` lines of
+    the Monte Carlo likewise, each with its worker and coordinate set. A worker opens each set
+    with the search's lost lines, which the combined output prints too, so its own are those
+    after as many as the combined output has for the set."""
     base = started.replace(microsecond=0).timestamp()
     own = _lines(run_dir / LOG_NAME)
     per: dict[int, int] = {}
     for w in owners.values():
         per[w] = per.get(w, 0) + 1
-    workers, diagnostics = [], []
+    workers, diagnostics, lost = [], [], []
+    search = [len(x) for x in OutFile("\n".join(_lines(run_dir / OUTPUT_NAME))).lost_lines]
     for w in range(1, total + 1):
         wd = run_dir / f"w{w:02d}"
         start = (starts or {}).get(w)
@@ -1014,12 +1052,15 @@ def harvest_split(run_dir: Path, total: int, dealing: str, coordinate_sets: int,
         for i, ln in enumerate(out):
             if ln.startswith(ENERGY_LINE):
                 diagnostics.append({"worker": w, "lines": out[i:i + 2]})
+        for s, (n, mine) in enumerate(zip(search, OutFile("\n".join(out)).lost_lines,
+                                          strict=False), 1):
+            lost += [{"worker": w, "set": s, "line": ln} for ln in mine[n:]]
     claims = None
     if dealing == "claimed":
         claims = [" ".join(str(owners.get(block_name(s, k), 0))
                            for k in range(1, blocks_per_set + 1))
                   for s in range(1, coordinate_sets + 1)]
-    return {"workers": workers, "claims": claims, "diagnostics": diagnostics}
+    return {"workers": workers, "claims": claims, "diagnostics": diagnostics, "lost": lost}
 
 
 def scratch_files(run_dir: Path, total: int) -> dict[str, list[Path]]:
@@ -1155,7 +1196,8 @@ def _write_record(r: Result, command: list[str], staged: Staged, started: dt.dat
     that program does not check and ran all the same (``MOBCAL_BIN_DIR``).
 
     ``extra`` adds a split run's ``split`` block (``harvest_split``) and ``scratch`` block (the
-    mode; ``clear_scratch`` adds what it removed). Returns the path and the document."""
+    mode; ``clear_scratch`` adds what it removed). ``lost_trajectories`` is the result file's
+    (``lost_trajectories``). Returns the path and the document."""
     j, mfj = r.job, staged.mfj
     inp = {"path": str(j.input), "staged_name": j.staged, "sha256": staged.sha256,
            "atoms": mfj.atoms, "coordinate_sets": mfj.coordinate_sets}
@@ -1183,6 +1225,7 @@ def _write_record(r: Result, command: list[str], staged: Staged, started: dt.dat
         "message": r.message,
         "cross_sections": r.cross_sections,
         "conformers": r.conformers,
+        "lost_trajectories": r.lost,
         "output": OUTPUT_NAME,
         "console_log": LOG_NAME,
         "platform": platform.platform(),
@@ -1370,6 +1413,7 @@ def result_document(r: Result, staged: Staged, record: dict,
                            "shipped": pset.get("shipped")},
             "staged_input": {"name": j.staged, "sha256": staged.staged_sha256},
             "files": {"output": OUTPUT_NAME, "record": RECORD_JSON, "console_log": LOG_NAME},
+            "lost_trajectories": r.lost,
             "summary": summary,
         },
     }

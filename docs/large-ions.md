@@ -50,9 +50,20 @@ takes more than 30,000 integration steps, prints `trajectory lost`, and counts i
 deflection of 90° rather than as a failure. For a compact charge at 301 K this begins near 30+,
 with an occasional lost trajectory in the Monte Carlo, and from about 50+ the search itself runs
 through lost trajectories, so that b_max at the slowest point is set by the step limit rather
-than by the deflection. Note that the output of a run in nitrogen of an ion charged this highly
-should be searched for `trajectory lost`. Helium lost no trajectory up to 100+ in the same
-tests.
+than by the deflection. Helium lost no trajectory up to 100+ in the same tests. A colder gas
+brings the limit to lower charges, since its trajectories are slower: at 20 K choline given a
+charge of 2+ loses trajectories in nitrogen, and at 1 K choline loses them in helium.
+
+Every run counts the trajectories it lost, those of the search and those of the Monte Carlo
+apart. A trajectory lost in the Monte Carlo enters the cross section with its 90°, whereas one lost
+in the search only moves b_max. `mobcal run` therefore prints a warning with the count when a run
+lost one or more in the Monte Carlo, and the window shows "ok, trajectories lost" as the status of
+the row, with the count in its tooltip. Both counts are in the result file of every run, as
+`lost_trajectories` ([The mobcal block](result-file.md#the-mobcal-block)), and in its
+`record.json`. In an input of several coordinate sets, the program prints nothing between the search
+and the Monte Carlo of any set after the first. When such a set loses trajectories in a run as one
+process, only the total is known, and the warning says so. A divided run gives both counts for
+every set.
 
 The walk lays b along the axis through the farthest atom of the ion, starts inside the ion, and
 ends at the first five small deflections. An atom far beyond the rest along that axis is
@@ -242,11 +253,14 @@ ion. The combined output carries one line per coordinate set recording the block
 
 together with a blank line, and the diagnostic of a trajectory that failed energy conservation
 (`energy not conserved`, two lines and the blank line before them) is printed by the process that
-integrated it, in the output of that process, instead of in the combined output. A run that
-succeeds copies each of those pairs, with the number of its process, into the `diagnostics` list
-of the `split` block of its `record.json` before it removes the folders of its processes. The
-count of failed trajectories in the SUMMARY, and every number, are those of the run as one
-process.
+integrated it, in the output of that process, instead of in the combined output. A run that succeeds
+copies each of those pairs, with the number of its process, into the `diagnostics` list of the
+`split` block of its `record.json` before it removes the folders of its processes. The
+`trajectory lost` line of a trajectory of the Monte Carlo is likewise printed by the process that integrated it
+and is absent from the combined output, and a run that succeeds copies each into the `lost` list of
+the same block. The lines of trajectories lost in the search for b_max stay in the combined output,
+where the run as one process prints them. The count of failed trajectories in the SUMMARY, and every
+number, are those of the run as one process.
 
 ## How a batch uses the cores
 

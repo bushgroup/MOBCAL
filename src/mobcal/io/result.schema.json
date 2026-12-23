@@ -308,6 +308,25 @@
             "console_log": {"type": "string", "minLength": 1}
           }
         },
+        "lost_trajectories": {
+          "description": "The trajectories the program abandoned at its step limit and counted with a deflection of 90 degrees, over every coordinate set: in all, in the search for the largest impact parameter, and in the Monte Carlo. The last two are null together where the output does not tell them apart. The key is optional: a file without it was written by a version that did not count them. Null when results is null.",
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["total", "search", "monte_carlo"],
+              "properties": {
+                "total": {"type": "integer", "minimum": 0},
+                "search": {"type": ["integer", "null"], "minimum": 0},
+                "monte_carlo": {"type": ["integer", "null"], "minimum": 0}
+              },
+              "if": {"properties": {"search": {"type": "null"}}},
+              "then": {"properties": {"monte_carlo": {"type": "null"}}},
+              "else": {"properties": {"monte_carlo": {"type": "integer"}}}
+            }
+          ]
+        },
         "summary": {
           "description": "Everything else the SUMMARY block of the output prints, typed; null exactly when results is null.",
           "oneOf": [{"type": "null"}, {"$ref": "#/$defs/summary"}]

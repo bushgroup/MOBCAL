@@ -1369,14 +1369,16 @@ class MainWindow(QMainWindow):
         self.results_table.setRowCount(len(rows))
         for i, r in enumerate(rows):
             cells = (ion.stem(r.input), parameters.GAS[r.gas], r.value("TM"), r.value("PA"),
-                     r.value("EHS"), r.status, estimate.duration(r.seconds) if r.seconds else "")
+                     r.value("EHS"),
+                     f"{r.status}, trajectories lost" if r.warning else r.status,
+                     estimate.duration(r.seconds) if r.seconds else "")
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 if c in (2, 3, 4):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight
                                           | Qt.AlignmentFlag.AlignVCenter)
-                if c == 5 and r.message:
-                    item.setToolTip(r.message)
+                if c == 5 and (r.message or r.warning):
+                    item.setToolTip("\n".join(x for x in (r.message, r.warning) if x))
                 self.results_table.setItem(i, c, item)
 
     def _selected_row(self) -> batches.Row | None:

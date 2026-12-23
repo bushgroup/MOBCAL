@@ -201,13 +201,16 @@ there.
 
 ## Results
 
-The table has one row for each ion in each gas: the trajectory-method cross section and, in
-helium, the projection-approximation and exact hard-sphere values, in Å², each the mean ± s.d.
-over seeds; the status, whose tooltip gives the reason the program gave for a failed run; and the
-time the program took, summed over the seeds. **Copy** puts the table on the clipboard,
-tab-separated, and **Save CSV…** writes it to a file, each with the input file, the run count, and
-the folder of every row. **Show in folder** opens the run directory of the selected row, and
-**Open output**, or a double-click on the row, opens its `mobcal.out`.
+The table has one row for each ion in each gas: the trajectory-method cross section and, in helium,
+the projection-approximation and exact hard-sphere values, in Å², each the mean ± s.d. over seeds;
+the status, whose tooltip gives the reason the program gave for a failed run; and the time the
+program took, summed over the seeds. The status "ok, trajectories lost" marks a completed run in
+which the program abandoned trajectories of the Monte Carlo at its step limit, and its tooltip gives
+their number ([How charged and how large an ion can
+be](large-ions.md#how-charged-and-how-large-an-ion-can-be)). **Copy** puts the table on the
+clipboard, tab-separated, and **Save CSV…** writes it to a file, each with the input file, the run
+count, and the folder of every row. **Show in folder** opens the run directory of the selected row,
+and **Open output**, or a double-click on the row, opens its `mobcal.out`.
 
 **Copy methods text** puts a paragraph on the clipboard that describes the completed runs of the
 batch from their records: the program and version, the method, gas, element table, temperature,

@@ -331,6 +331,13 @@ class Row:
         return next((r.message for r in self.results if not r.ok and r.message), "")
 
     @property
+    def warning(self) -> str:
+        """The warnings of its completed runs, one per line, by seed where there are several."""
+        many = len(self.results) > 1
+        return "\n".join((f"seed {r.job.seed}: " if many else "") + r.warning
+                         for r in self.ok if r.warning)
+
+    @property
     def seconds(self) -> float:
         return sum(r.seconds for r in self.results)
 

@@ -67,6 +67,12 @@ _TABLE_HEADER = re.compile(r"^\s+set\s+(PA CS|TM CS)\b")
 _TABLE_COLUMNS = {"PA CS": ("PA", "1/PA", "EHS", "1/EHS", "ASYMP"), "TM CS": ("TM", "1/TM")}
 _TABLE_ROW = re.compile(r"^\s*(\d+|AVGE)((?:\s+-?\d\.\d+E[+-]\d\d)+)(\s+-?\d+\.\d+)?\s*$")
 _SETS_LINE = " number of coordinate sets ="
+# A trajectory abandoned at the step limit, in the b2max search or the Monte Carlo; the line that
+# opens each coordinate set of several; and the first line of the Monte Carlo, printed for the
+# first set only (the program prints no more of MOBIL2 for a later one).
+LOST_LINE = " trajectory lost:"
+_SET_LINE = " coordinate set ="
+_MONTE_CARLO_LINE = " number of complete cycles (itn) ="
 _METHODS = ("PA", "EHS", "TM")
 INVERSE_MOBILITY_LABELS = {
     "PA": "inverse average PA mobility",
@@ -285,6 +291,42 @@ class OutFile:
         for one set, ``total number of failed trajectories`` for several."""
         single = self._int("number of failed trajectories")
         return single if single is not None else self._int("total number of failed trajectories")
+
+    @cached_property
+    def _lost(self) -> list[tuple[list[str], int | None]]:
+        """Per coordinate set, its ``trajectory lost`` lines above the SUMMARY and how many of
+        them stand above the line that opens its Monte Carlo, None where that is not printed."""
+        sets: list[tuple[list[str], int | None]] = [([], None)]
+        for line in self.lines:
+            if line == SUMMARY_LINE:
+                break
+            lost, search = sets[-1]
+            if line.startswith(LOST_LINE):
+                lost.append(line)
+            elif line.startswith(_MONTE_CARLO_LINE) and search is None:
+                sets[-1] = (lost, len(lost))
+            elif line.startswith(_SET_LINE) and int(line[len(_SET_LINE):]) > 1:
+                sets.append(([], None))
+        return sets
+
+    @property
+    def lost_lines(self) -> list[list[str]]:
+        """The ``trajectory lost`` lines as printed, one list per coordinate set: the b2max
+        search's first, then those of the Monte Carlo this process integrated."""
+        return [lost for lost, _ in self._lost]
+
+    @property
+    def lost_trajectories(self) -> dict[str, int | None]:
+        """How many trajectories this output says were lost: ``total``, and of them ``search``
+        and ``monte_carlo``. The last two are None together when a coordinate set after the
+        first lost any, since the program prints nothing between that set's search and its
+        Monte Carlo. A divided run's combined output holds the search's alone
+        (``mobcal.run.lost_trajectories``)."""
+        total = sum(len(lost) for lost, _ in self._lost)
+        if any(lost and search is None for lost, search in self._lost):
+            return {"total": total, "search": None, "monte_carlo": None}
+        search = sum(n or 0 for _, n in self._lost)
+        return {"total": total, "search": search, "monte_carlo": total - search}
 
     @property
     def tm_standard_deviation(self) -> float | None:

@@ -111,10 +111,11 @@ change, with the lines it touched, under Changes since 2012.
 ## Divided runs
 
 A run divided among processes with `--split` adds one line per coordinate set to the output and
-moves the diagnostics of failed trajectories out of it, as it does for any ion ([The output of a
-divided run](large-ions.md#the-output-of-a-divided-run)). With those lines set aside, a run of
-the example divided among 40 processes differs from the reference in the same 42 lines as the
-run as one process.
+moves the diagnostics of failed trajectories, and the lines of trajectories lost in the Monte Carlo,
+out of it, as it does for any ion ([The output of a divided
+run](large-ions.md#the-output-of-a-divided-run)). With those lines set aside, a run of the example
+divided among 40 processes differs from the reference in the same 42 lines as the run as one
+process.
 
 ## The 2000 program itself
 

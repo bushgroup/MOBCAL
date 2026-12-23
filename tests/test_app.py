@@ -1267,6 +1267,19 @@ def test_an_ion_file_runs_where_it_is_and_shows_its_charges(window, qtbot, tmp_p
     assert not (w.out_dir / "imported").exists()
 
 
+def test_a_row_says_that_its_run_lost_trajectories(window, qtbot, tmp_path):
+    w = window
+    add(qtbot, w, ion_file(tmp_path / "a.ion.json", "lost 2 6"),
+        ion_file(tmp_path / "b.ion.json", "lost 5 0"))
+    run(w)
+    wait_idle(qtbot, w)
+    a, b = (w.results_table.item(i, 5) for i in (0, 1))
+    assert a.text() == "ok, trajectories lost"
+    assert a.toolTip().startswith("6 trajectories lost in the Monte Carlo")
+    assert b.text() == "ok" and b.toolTip() == ""  # the search's alone are not warned of
+    assert [r.status for r in w.result_rows()] == ["ok", "ok"]
+
+
 def test_an_ion_file_without_charges_blocks_nitrogen(window, qtbot, tmp_path):
     w = window
     four = ion_file(tmp_path / "four.ion.json", "ok",
