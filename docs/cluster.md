@@ -81,7 +81,9 @@ Keep the results folder on the shared filesystem, as in the script above. Node-l
 space is faster for the files that the processes of a divided run write, but by little: a choline
 run divided among 28 processes took 13.0 to 13.4 s with its results folder on a shared
 filesystem and 12.0 s on the local disk of the node, and a nitrogen run 194 s against 193 s, a
-fixed 1 to 2 s per divided run. Note that a scheduler usually deletes the scratch folder of a job
+fixed 1 to 2 s per divided run. These runs were made before the processes of a divided run shared
+the search for b_max, which in nitrogen adds files to the results folder ([Divided
+runs](large-ions.md#divided-runs)). Note that a scheduler usually deletes the scratch folder of a job
 when the job ends, however it ends, so a results folder there is lost at a time limit, with the
 records that `--skip-done` resumes from, unless the script copies it back in time.
 

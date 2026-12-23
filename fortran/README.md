@@ -141,7 +141,15 @@ and any other word is refused before anything is calculated. A fourth record, `W
 when present and makes the run one process of a divided run, as the Changes table
 describes, and `W w claim` makes that process claim its blocks as it reaches them instead of
 taking a fixed share (Changes, above); `mobcal run --split W` writes the record, and the
-shipped file does not carry it. The shipped file, and any run file with three records and no generator word, runs the 2012 calculation,
+shipped file does not carry it. The processes of a divided run share the b2max search only when
+the directory above their own, which is that of the combining run, holds a file named
+`b2max-shared`. `mobcal run` writes the file where the search is long, and for processes started
+by hand it has to be made by hand, before they start; it is only opened, never read, so it can be
+empty. The search then leaves one file per step in the same directory,
+`b2max-<set>-<point>-u<step>.dat` or `b2max-<set>-<point>-t<k>.dat`, and a `.tmp` of the same name
+while a process is running that step. The output is the same with the file and without it.
+[Dividing a run by hand](../docs/large-ions.md#dividing-a-run-by-hand) gives the whole procedure.
+The shipped file, and any run file with three records and no generator word, runs the 2012 calculation,
 whereas `mobcal run` writes `philox` after the seed unless it is given `--rng ranlux`, so a
 calculation it runs by default draws from Philox and does not reproduce a 2012 output
 ([docs/random-numbers.md](../docs/random-numbers.md)).

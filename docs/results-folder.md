@@ -57,7 +57,13 @@ started again in that directory repeats the calculation.
 
 A divided run that succeeds leaves the same eight files, with the `mobcal.in` of its combining
 run. What its processes wrote besides is removed, packed into `blocks.zip`, or kept, as
-`--scratch` says ([Divided runs](large-ions.md#divided-runs)).
+`--scratch` says ([Divided runs](large-ions.md#divided-runs)). The exception is the search for the
+largest impact parameter. When the processes shared it, the run directory also holds the file
+`b2max-shared`, which tells them to, and one file of 96 bytes of data for each trajectory of the
+search, `b2max-*.dat`: some 1,600 to 3,500 files for a 433-atom protein ion in nitrogen. They stay
+whatever `--scratch` says, and `mobcal clean` leaves them too. Once the run is complete nothing
+reads them, so they can be deleted, and running the calculation again in that directory clears
+them first.
 
 ## The record of a run
 
@@ -89,7 +95,9 @@ A divided run adds two blocks to its record. A run that got as far as its combin
 gives its number, its start and its end in seconds after `started`, the number of blocks it
 integrated, its exit status, and any line of its console file that the console file of the run
 lacks. Under the claimed dealing, `claims` gives for each coordinate set the numbers of the
-processes that integrated blocks 1 to `itn` × `inp`, in that order. `diagnostics` gives each
+processes that integrated blocks 1 to `itn` × `inp`, in that order. `search` is `shared` when the
+processes made the search for the largest impact parameter once, between them, and `own` when each
+made it for itself ([Divided runs](large-ions.md#divided-runs)). `diagnostics` gives each
 energy-conservation diagnostic that a process printed, with the number of the process ([The
 output of a divided run](large-ions.md#the-output-of-a-divided-run)).
 

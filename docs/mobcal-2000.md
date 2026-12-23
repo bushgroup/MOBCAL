@@ -60,8 +60,8 @@ The example in the release, `a10A1.mfj` (a sodiated alanine decamer, the test io
 atoms, 50 coordinate sets, calculated partial charges), takes about 20 minutes as one process on
 a workstation. About a third of that is the projection and hard-sphere pass of the 50 coordinate
 sets, since `imp = 25` makes the trajectory method only 10,000 trajectories per coordinate set.
-`--split` divides only the trajectory method, every process repeats the projection and
-hard-sphere pass, and the combining run repeats it once more, so dividing this calculation saves
+For this ion `--split` divides only the trajectory method, every process repeats the projection
+and hard-sphere pass, and the combining run repeats it once more, so dividing this calculation saves
 little ([How a batch uses the cores](large-ions.md#how-a-batch-uses-the-cores)).
 
 ## Comparing with the reference

@@ -147,7 +147,8 @@ or claimed the block and gives the last line of its output, and the combining ru
 A run that fails or is stopped keeps every file its processes wrote. A run that succeeds writes
 into its `record.json` what only the folders of its processes held ([The record of a
 run](results-folder.md#the-record-of-a-run)) and then removes those folders, the claim files of
-the claimed dealing, and the block files, which leaves the eight files of a run as one process.
+the claimed dealing, and the block files, which leaves the eight files of a run as one process
+and, when its processes shared the search for b_max (below), the small files of that search.
 With `--scratch zip` the block files are packed into `blocks.zip` instead, and unpacked into the
 run directory they let the program repeat the combining run there; with `--scratch keep` every
 file stays. `mobcal clean` removes the same files from the divided runs already in a folder, and
@@ -155,22 +156,80 @@ it lists what it would remove until it is given `--apply`
 ([`mobcal clean`](command-line.md#mobcal-clean)).
 
 Every process repeats the part of the calculation that precedes its first trajectory, and the
-combining run repeats it once more, so a divided run falls short of its number of processes by
-that fixed cost, and it cannot finish before its costliest block of trajectories. To measure
-this, choline in nitrogen was run at 2 cycles, i.e., 80,000 trajectories, from 1 to 72 processes
-on one 36-core workstation (Windows 11, MSYS2 gfortran 16.2.0, November 2026, under Philox with
+combining run repeats it once more, except for the search for b_max where that search is long.
+There the processes make the search once, between them: a process that has run a trajectory of the
+search leaves its result in a small file in the run directory, `b2max-*.dat`, which the other
+processes and the combining run read. The package decides this from the size of the ion, the gas,
+and the potential. The processes share the search for nearly every ion in nitrogen, and in helium
+for an ion of more than a few hundred atoms, or of more than about a hundred under `2018-he`. For
+a smaller ion the files would take longer than the search, so each process makes its own. The
+result is that of the run as one process either way, and each process prints the search as that
+run does. `record.json` says which was done ([The record of a
+run](results-folder.md#the-record-of-a-run)). The files of the search stay in the run directory,
+and the package removes them when it runs the same calculation there again.
+
+A divided run therefore falls short of its number of processes by the part that is repeated, and
+it cannot finish before its costliest block of trajectories. To measure this before the processes
+shared the search, choline in nitrogen was run at 2 cycles, i.e., 80,000 trajectories, from 1 to
+72 processes on one 36-core workstation (Windows 11, MSYS2 gfortran 16.2.0, November 2026, under Philox with
 the claimed dealing, each time the shorter of two runs; lab record, task 32). It took 810 s as
 one process and 420, 217, 118, 97, 56, and 54 s divided among 2, 4, 8, 10, 20, and 40 processes,
 i.e., it ran 1.9, 3.7, 6.9, 8.3, 14.5, and 15.0 times faster. From 20 processes up the time is a
 floor that no number of processes lowers: the 6.6 s before the first trajectory, paid twice, and
 the 41 s of the costliest block. Divided among 72 processes, two to a core, the run took 63 s.
 
-A 433-atom protein ion (from PDB 2MLT, 4+) reached its floor in the same way. In nitrogen it ran
+A 433-atom protein ion (from PDB 2MLT, 4+) reached its floor in the same way in those
+measurements. In nitrogen it ran
 12.2 times faster than as one process from 20 processes up (28,272 s, from one run, to 2,310 s).
 In helium it ran 7.1 times faster among 36 (741 s to 104 s), since there the part that every
 process repeats is 10 % of the run as one process. The gain of a divided run is therefore set by
 the costliest block and the repeated part, as fractions of the run, and not by the number of
 processes.
+
+Sharing the search shortens the repeated part. To measure by how much, the same protein ion was
+run in nitrogen at the same 2 cycles before and after the change (the same workstation, December
+2026; lab record, task 91). The search took each process 331 s or more before, whereas the
+processes together finished it in 59 s among 10, 41 s among 20, and 44 to 46 s among 40. The run
+took 3,371 s before and 2,729 s after among 10 processes, 2,205 s and 1,565 s among 20, and 2,237
+to 2,256 s and 1,628 to 1,713 s among 40, with the same output.
+
+### Dividing a run by hand
+
+`mobcal run --split` and the window do everything described here. To divide a run without them,
+start the programs directly, in folders laid out as the package lays them out. The example divides
+choline in nitrogen among four processes:
+
+1. Make the run directory, copy `Choline.mfj` into it, and render the element table and the
+   settings there with `mobcal render-parameters n2 path/to/run` ([The rendered
+   file](settings.md#the-rendered-file)).
+2. Write `mobcal.in` in the run directory. The fourth line gives the number of processes and then
+   0, which marks the combining run:
+
+   ```
+   Choline.mfj
+   mobcal.out
+   5013489 philox
+   4 0
+   ```
+
+3. Make the folders `w01` to `w04` in the run directory, each with a copy of the four files. In
+   the `mobcal.in` of each, change the fourth line to the number of processes, the number of that
+   process, and the word `claim`, from `4 1 claim` in `w01` to `4 4 claim` in `w04`. Without the
+   word, each process takes a fixed share of the blocks.
+4. To have the processes share the search for b_max, make a file named `b2max-shared` in the run
+   directory, above the folders of the processes. Only its name matters, and it can be empty.
+   Without it each process makes the whole search itself. The result is the same with the file and
+   without it.
+5. Start the program of the gas, `mobcal_he` or `mobcal_n2`, once in each of the four folders, and
+   wait until all four have ended. It takes no arguments and reads the files of the folder it is
+   started in. `mobcal self-check` prints the folder that holds the two programs.
+6. Move the files `block-*.dat` from the four folders into the run directory, and start the
+   program there. This is the combining run, and its `mobcal.out` is the output of the
+   calculation.
+
+Before a calculation is repeated in the same run directory, delete the files `claim-*`,
+`block-*.dat`, and `b2max-*` that the earlier one left. A claim file that is left there keeps its
+block from every process, and the combining run then stops for want of that block.
 
 ### The output of a divided run
 
@@ -215,7 +274,8 @@ throughput does.
 In every mode a run is divided among at most 40 processes, and only when that saves at least a
 fifth of its time. A divided run gives the result of one process exactly, so the choice changes
 how long a batch takes and never a number. Since every process and the combining run repeat the
-part that precedes the first trajectory, a divided run takes at least twice that part. In the
+part that precedes the first trajectory, apart from a search for b_max that they share, a divided
+run takes at least twice what is repeated. In the
 example of the 2000 release, which runs 25 trajectories per block, that part is about a third of
 the time of the run as one process, so dividing it saves at most a third
 ([Reproducing MOBCAL 2000](mobcal-2000.md)). A divided run also cannot finish before its costliest
