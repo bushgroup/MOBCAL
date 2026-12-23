@@ -95,10 +95,11 @@ MANIFEST = "build.json"
 # tools/build_bundle.py from ``_commit()`` run on the source tree.
 COMMIT_FILE = "commit.txt"
 
-# Where MSYS2 puts gfortran on Windows. Without this directory on PATH, gfortran
-# invocations fail with exit 1 and no output at all, which reads like a source
-# error rather than a missing compiler.
-MSYS2_BIN = Path(r"C:\msys64\mingw64\bin")
+# Where MSYS2 puts gfortran on Windows, in the order they are tried: UCRT64, and MINGW64, for
+# which MSYS2 stopped serving gcc-fortran in December 2026 but where older installs have it.
+# Without its directory on PATH, a gfortran invocation fails with exit 1 and no output at all,
+# which reads like a source error rather than a missing compiler.
+MSYS2_BINS = (Path(r"C:\msys64\ucrt64\bin"), Path(r"C:\msys64\mingw64\bin"))
 
 # A diagnostic gfortran classes as a warning ("Warning: ..." on a line of its own, after the
 # source excerpt), or one the linker passes back through it ("ld: warning: ...").
@@ -128,15 +129,18 @@ def verify_sources(fortran_dir: Path = FORTRAN_DIR) -> list[str]:
 
 
 def find_gfortran() -> str | None:
-    """The gfortran to use, or None. Honours ``$FC`` first, then PATH, then MSYS2's directory."""
+    """The gfortran to use, or None. Honours ``$FC`` first, then PATH, then MSYS2's
+    directories."""
     fc = os.environ.get("FC")
     if fc and shutil.which(fc):
         return shutil.which(fc)
     found = shutil.which("gfortran")
     if found:
         return found
-    if sys.platform == "win32" and (MSYS2_BIN / "gfortran.exe").is_file():
-        return str(MSYS2_BIN / "gfortran.exe")
+    if sys.platform == "win32":
+        for d in MSYS2_BINS:
+            if (d / "gfortran.exe").is_file():
+                return str(d / "gfortran.exe")
     return None
 
 
@@ -228,7 +232,8 @@ def build(gas: str, out_dir: Path, gfortran: str | None = None) -> Build:
         raise ValueError(f"gas must be one of {GASES}, not {gas!r}")
     gfortran = gfortran or find_gfortran()
     if gfortran is None:
-        raise FileNotFoundError("no gfortran found ($FC, PATH, or C:\\msys64\\mingw64\\bin)")
+        raise FileNotFoundError("no gfortran found ($FC, PATH, or on Windows "
+                                f"{' or '.join(map(str, MSYS2_BINS))})")
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / binary_name(gas)
     src = FORTRAN_DIR / SOURCE[gas]

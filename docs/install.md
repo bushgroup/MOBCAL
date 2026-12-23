@@ -206,8 +206,10 @@ that time in which one batch ran both gases comes back as one batch for each gas
 ## From source
 
 MOBCAL also runs from a clone of its repository, on any platform with
-[uv](https://docs.astral.sh/uv/) and gfortran. On Windows, the gfortran of MSYS2 is found in its
-default folder, `C:\msys64\mingw64\bin`, whether or not that folder is on the `PATH`, and the
+[uv](https://docs.astral.sh/uv/) and gfortran. On Windows, gfortran is the package
+`mingw-w64-ucrt-x86_64-gcc-fortran` of [MSYS2](https://www.msys2.org/). It is found in its default
+folder, `C:\msys64\ucrt64\bin`, whether or not that folder is on the `PATH`. A gfortran installed
+earlier in `C:\msys64\mingw64\bin` is also found, although MSYS2 no longer offers it there. The
 environment variable `FC` names a compiler anywhere else. uv provides Python and the packages
 MOBCAL needs, and every command runs through it from the repository folder:
 

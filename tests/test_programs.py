@@ -54,6 +54,22 @@ def mobcal_run(out: Path, *args: str) -> int:
     return cli.main(["run", str(CHOLINE), "--out", str(out), "--workers", "1", *args])
 
 
+@pytest.mark.parametrize("installed, found", [
+    (("ucrt64",), "ucrt64"), (("mingw64",), "mingw64"), (("mingw64", "ucrt64"), "ucrt64"),
+    ((), None)])
+def test_gfortran_in_the_default_folders_of_msys2(tmp_path, monkeypatch, installed, found):
+    names = [str(d).split("\\")[2] for d in fortran.MSYS2_BINS]  # not .parent: no "\\" on POSIX
+    assert names == ["ucrt64", "mingw64"]
+    monkeypatch.setattr(fortran, "MSYS2_BINS", tuple(tmp_path / n / "bin" for n in names))
+    for name in installed:
+        (tmp_path / name / "bin").mkdir(parents=True)
+        (tmp_path / name / "bin" / "gfortran.exe").touch()
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(fortran.shutil, "which", lambda name: None)
+    want = found and str(tmp_path / found / "bin" / "gfortran.exe")
+    assert fortran.find_gfortran() == want
+
+
 def test_only_the_gas_asked_for_is_checked(checkout):
     programs_in(checkout, "n2")
     assert not fortran.check_programs("he").problems
