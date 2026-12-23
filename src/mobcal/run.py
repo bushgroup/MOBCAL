@@ -166,6 +166,7 @@ CSV_COLUMNS = ("name", "input", "gas", "seed", "rng", "method", *settings.NAMES,
                "EHS", "TM", "sets", "seconds", "output", "message")
 BLOCK_GLOB = "block-*.dat"
 CLAIM_GLOB = "claim-*"  # a claiming worker's claim files, in the run directory
+SEARCH_GLOB = "b2max-*"  # the steps of the b2max search a split run's processes share, there too
 POLL_SECONDS = 0.25  # how often a split run counts its workers' block files
 SIGNALLED_GRACE = 5.0  # how long a run whose binary died of a signal waits for the batch's stop
 STOP_SIGNALS = tuple(getattr(signal, n) for n in ("SIGINT", "SIGTERM") if hasattr(signal, n))
@@ -662,15 +663,16 @@ def _prepare(job: Job, d: Path, split: tuple[int, int] | None, pset: tables.Tabl
              staged: Staged, dealing: str = RECORD_DEFAULT_DEALING) -> None:
     """Make ``d`` ready for one start of the program: the staged ``.mfj`` written under its name,
     ``mobcal.in`` written, the element table and the settings rendered, and any output, record,
-    block file or claim file of an earlier run removed, so that nothing stale is ever read as
-    this run's (a stale claim would keep a block from every worker)."""
+    block file, claim file or b2max search file of an earlier run removed, so that nothing stale is
+    ever read as this run's (a stale claim would keep a block from every worker, or a step of
+    the search from being shared)."""
     d.mkdir(parents=True, exist_ok=True)
     (d / OUTPUT_NAME).unlink(missing_ok=True)
     (d / RECORD_JSON).unlink(missing_ok=True)
     for p in d.glob(f"*{RESULT_SUFFIX}"):
         p.unlink()
     (d / BLOCKS_ZIP).unlink(missing_ok=True)
-    for glob in (BLOCK_GLOB, CLAIM_GLOB):
+    for glob in (BLOCK_GLOB, CLAIM_GLOB, SEARCH_GLOB):
         for p in d.glob(glob):
             p.unlink()
     (d / job.staged).write_bytes(staged.data)

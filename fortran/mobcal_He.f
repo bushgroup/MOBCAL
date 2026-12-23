@@ -97,6 +97,7 @@ c
       common/angles/theta,phi,gamma
       common/xrandom/i1,i2,i3,i4,i5,i6
       common/split/iwtot,iwme,inum,inor,iclaim
+      common/b2quiet/iqsr,iqlost,iqfail
       common/exp6/e6alph,e6n,e6a,e6g,e6b,e6beta,e6pre,e6kcal,
      ?e6rep,e6exp,e6dis,e6well,distsca,enersca,ipot
 c
@@ -139,6 +140,7 @@ c
       iwtot=0
       iwme=0
       iclaim=0
+      iqsr=0
       deal='static'
       read(20,'(a80)',end=21,err=21) rsplit
       read(rsplit,*,end=21,err=21) iwtot,iwme
@@ -1241,6 +1243,7 @@ c
       common/trajectory/sw1,sw2,dtsf1,dtsf2,cmin,ifail,ifailc,inwr
       common/angles/theta,phi,gamma
       common/xrandom/i1,i2,i3,i4,i5,i6
+      common/b2quiet/iqsr,iqlost,iqfail
 c
       vy=-v
       vx=0.d0
@@ -1351,7 +1354,10 @@ c
 c     check if trajectory has become "lost" (too many steps)
 c
       if(ns.gt.30000) then
-      write(8,105) b,v
+c     a trajectory of the b2max search of a divided run is silent
+c     (iqsr = 1, mobcal_b2max.inc): the loop that reads it prints
+      if(iqsr.eq.0) write(8,105) b,v
+      if(iqsr.eq.1) iqlost=1
   105 format(1x,'trajectory lost: b =',1pe11.4,' v =',e11.4)
       ang=pi/2.d0
       e=0.5d0*mu*(dw(1)**2+dw(3)**2+dw(5)**2)
@@ -1393,6 +1399,11 @@ c
       e=0.5d0*mu*(dw(1)**2+dw(3)**2+dw(5)**2)
       erat=(e+pot)/etot
       if(erat.lt.1.01d0.and.erat.gt.0.99d0) return
+c     and that loop prints, counts and stops for it
+      if(iqsr.eq.1) then
+      iqfail=1
+      return
+      endif
       write(8,104) erat,v,b
   104 format(/1x,'energy not conserved: e ratio =',1pe11.4,
      ?' v =',e11.4,' b =',e11.4)
@@ -1732,6 +1743,15 @@ c
      ?' impact parameter',//1x,
      ?'minimum value of (1-cosX) =',1pe11.4,/)
 c
+c     in a divided run (fourth record of mobcal.in) the processes
+c     share the trajectories of this search through files, and the
+c     loop below runs in b2div over what they hold (mobcal_b2max.inc)
+c
+      if(iwtot.gt.0) then
+      call b2div(inp,pgst,b2max,cosx,ibstmx,rmaxx,dbst2,dbst22,
+     ?mu,ro,eo,cang,iic,inatom,emaxx,emaxy,emaxz,ang)
+      goto 3031
+      endif
       do 3030 ig=inp,1,-1
       gst2=pgst(ig)*pgst(ig)
       v=dsqrt((gst2*eo)/(0.5d0*mu))
@@ -1765,6 +1785,7 @@ c
       call gsang(v,b,erat,ang,d1,istep)
       if(1.d0-dcos(ang).gt.cmin) goto 3040
  3030 continue
+ 3031 continue
       if(im2.eq.0) then
       write(8,637) 
   637 format(/5x,'gst',11x,'b2max/ro2',9x,'b/A',/)
@@ -2788,3 +2809,4 @@ c
       include 'mobcal_ljread.inc'
       include 'mobcal_rng.inc'
       include 'mobcal_settings.inc'
+      include 'mobcal_b2max.inc'
