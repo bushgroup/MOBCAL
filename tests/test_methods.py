@@ -883,6 +883,8 @@ def two_of_a_name(tmp_path: Path, second: str = "sets 2") -> tuple[Path, Path]:
 def test_two_inputs_of_one_batch_never_share_a_run_directory(tmp_path, monkeypatch, capsys,
                                                              second, extra):
     monkeypatch.setattr(fortran, "find_binary", lambda gas: FAKE)
+    monkeypatch.setattr(fortran, "check_programs",
+                        lambda gas: fortran.Programs(gas, FAKE.parent, (), False))
     monkeypatch.setattr(cli, "run_many", lambda *a, **k: pytest.fail("a run started"))
     a, b = two_of_a_name(tmp_path, second)
     out = tmp_path / "runs"
