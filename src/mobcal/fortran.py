@@ -331,9 +331,11 @@ def _record(out_dir: Path, gas: str, binary: Path, gfortran: str) -> None:
     (out_dir / MANIFEST).write_text(json.dumps(m, indent=2) + "\n", encoding="utf-8")
 
 
-def verify_binaries(bin_dir: Path | None = None) -> list[str]:
+def verify_binaries(bin_dir: Path | None = None,
+                    gases: tuple[str, ...] = GASES) -> list[str]:
     """One line per problem with the binaries in ``bin_dir`` (default ``binary_dir()``), checked
-    against the ``build.json`` written when they were built. Empty means both binaries are
+    against the ``build.json`` written when they were built. Empty means the binaries of
+    ``gases`` (default both) are
     there, are the files that were built, were built from the pinned source and includes, and
     were built with ``-fno-automatic``."""
     d = bin_dir or binary_dir()
@@ -341,7 +343,7 @@ def verify_binaries(bin_dir: Path | None = None) -> list[str]:
     if not m:
         return [f"no readable {MANIFEST} in {d}"]
     problems = []
-    for gas in GASES:
+    for gas in gases:
         name = binary_name(gas)
         rec = m["binaries"].get(name)
         if not (d / name).is_file():
@@ -358,6 +360,42 @@ def verify_binaries(bin_dir: Path | None = None) -> list[str]:
         elif "-fno-automatic" not in rec.get("flags", []):
             problems.append(f"{name}: built without -fno-automatic")
     return problems
+
+
+@dataclass(frozen=True)
+class Programs:
+    """What the program a batch would run checks as, and what ``mobcal run`` and the window do
+    about it. One that does not check is refused, unless ``MOBCAL_BIN_DIR`` names it: setting
+    the variable says which program to run, so it runs, with a warning and the problems in each
+    run's record."""
+
+    gas: str
+    directory: Path
+    problems: tuple[str, ...]  # verify_binaries' lines for this gas
+    named: bool  # MOBCAL_BIN_DIR chose the directory
+
+    @property
+    def refused(self) -> bool:
+        return bool(self.problems) and not self.named
+
+    @property
+    def message(self) -> str:
+        """Empty when the program checks."""
+        if not self.problems:
+            return ""
+        what = (f"the {'helium' if self.gas == 'he' else 'nitrogen'} program in "
+                f"{self.directory} does not check ({'; '.join(self.problems)})")
+        if self.named:
+            return f"{what}; it runs all the same, since MOBCAL_BIN_DIR names it"
+        return f"{what}; " + ("reinstall MOBCAL" if frozen() else "run `mobcal build`")
+
+
+def check_programs(gas: str) -> Programs:
+    """``verify_binaries`` for the one gas a batch computes, where ``binary_dir()`` finds it:
+    made once, before the batch starts."""
+    d = binary_dir()
+    return Programs(gas, d, tuple(verify_binaries(d, (gas,))),
+                    bool(os.environ.get("MOBCAL_BIN_DIR")))
 
 
 def describe() -> str:

@@ -84,7 +84,7 @@ from PySide6.QtWidgets import (
 
 import mobcal
 from mobcal import batch as batches
-from mobcal import estimate, methods, options, parameters, settings
+from mobcal import estimate, fortran, methods, options, parameters, settings
 from mobcal.app import tip
 from mobcal.app.about import AboutDialog
 from mobcal.app.help import HelpWindow
@@ -265,6 +265,11 @@ class MainWindow(QMainWindow):
         self.estimate_label = QLabel()
         self.estimate_label.setWordWrap(True)
         lv.addWidget(self.estimate_label)
+        self.programs_label = QLabel()
+        self.programs_label.setWordWrap(True)
+        self.programs_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.programs_label.hide()
+        lv.addWidget(self.programs_label)
         self._actions()
 
         right = QWidget()
@@ -793,7 +798,20 @@ class MainWindow(QMainWindow):
                      settings=self.form_settings(), split=split, workers=workers,
                      result_ion="embed" if self.keep_ion.isChecked() else "reference")
 
+    def _programs(self, gas: str) -> fortran.Programs | None:
+        """What the gas's program checks as; None when a launcher of its own runs the batches."""
+        return None if self.launcher is not None else fortran.check_programs(gas)
+
+    def _draw_programs(self) -> None:
+        """Under the estimate: the warning for a program ``MOBCAL_BIN_DIR`` names that does not
+        check. One that is refused says so at Add batch."""
+        p = self._programs(self.gas)
+        text = f"Warning: {p.message}" if p is not None and p.problems and p.named else ""
+        self.programs_label.setText(text)
+        self.programs_label.setVisible(bool(text))
+
     def update_estimate(self) -> None:
+        self._draw_programs()
         self.inputs.set_gas(self.gas, self.exp6)
         problems = self.inputs.problems()
         if not self.inputs.items:
@@ -826,6 +844,10 @@ class MainWindow(QMainWindow):
             return
         try:
             b = self.form_batch()
+            programs = self._programs(b.resolved_gas)
+            if programs is not None and programs.refused:  # before any import is written
+                QMessageBox.warning(self, "Add batch", programs.message)
+                return
             # One job per input is enough, and before the imports are written: two of one
             # name would be written as one ion file.
             same = batches.shared(b.jobs()[::len(b.seeds)], [i.path for i in self.inputs.items])
@@ -891,18 +913,39 @@ class MainWindow(QMainWindow):
         """Start queue, Pause queue or Resume queue, by the state."""
         s = self.state
         if s == IDLE and self.queued():
-            self.start(self._take_queued(0))
+            self._start_queued()
         elif s == RUNNING:
             self.worker.drain()
             self._set_controls()
             self._draw_progress()
         elif s == PAUSED:
-            self.start(self.current)
+            problems = self._may_start(self.current)
+            if problems is not None:
+                self.start(self.current, problems)
 
-    def start(self, b: Batch) -> None:
+    def _may_start(self, b: Batch) -> tuple[str, ...] | None:
+        """The problems to record with the batch's runs, none as a rule; None when its program
+        is refused, which this says and which leaves the batch where it is in the queue. Asked
+        at every start, since a queue outlasts the program that made it."""
+        p = self._programs(b.resolved_gas)
+        if p is None:
+            return ()
+        if p.refused:
+            self._set_controls()
+            QMessageBox.warning(self, "Queue", p.message)
+            return None
+        return p.problems
+
+    def _start_queued(self) -> None:
+        """Start the first waiting batch, if its program is not refused."""
+        problems = self._may_start(self.queued()[0])
+        if problems is not None:
+            self.start(self._take_queued(0), problems)
+
+    def start(self, b: Batch, program_problems: tuple[str, ...] = ()) -> None:
         """Run a batch as the queue's top row: the first waiting one, or the paused one."""
         self._pin(b)
-        self.worker = BatchWorker(b, {}, self.launcher, self.cpus, self.mode)
+        self.worker = BatchWorker(b, {}, self.launcher, self.cpus, self.mode, program_problems)
         self.worker.planned.connect(self._on_planned)
         self.worker.run_started.connect(self._on_started)
         self.worker.run_landed.connect(self._on_landed)
@@ -984,7 +1027,7 @@ class MainWindow(QMainWindow):
         else:
             self._unpin()
             if was == RUNNING and self.queued():
-                self.start(self._take_queued(0))
+                self._start_queued()
         self._set_controls()
         self.save_queue()
         self.update_estimate()

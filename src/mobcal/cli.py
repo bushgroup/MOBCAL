@@ -209,7 +209,13 @@ def parser() -> argparse.ArgumentParser:
                 "scheduler at a time limit or a cancel, stops the batch: the programs running "
                 "are ended, every run that did not finish is recorded stopped, the summary files "
                 "are written, and the command exits with status 128 plus the number of the "
-                "signal. The same command with --skip-done runs what is left.")
+                "signal. The same command with --skip-done runs what is left. Before a batch "
+                "starts, the program of its gas is checked: it must be the file recorded when it "
+                "was built, from the sources this version of MOBCAL carries. One that does not "
+                "check is refused with exit status 2, and the message says to run mobcal build "
+                "or, in an installed copy, to reinstall. A program in the directory that "
+                "MOBCAL_BIN_DIR names runs all the same, with a warning, and the record of each "
+                "run lists what does not check.")
     r.add_argument("inputs", nargs="+", metavar="INPUT", help=options.cli_help("inputs"))
     r.add_argument("--method", default=methods.DEFAULT, metavar="KEY|PATH",
                    help=options.cli_help("method", methods.DEFAULT))
@@ -756,6 +762,12 @@ def _run(args: argparse.Namespace) -> int:
     except (UsageError, FileNotFoundError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
+    programs = fortran.check_programs(batch.resolved_gas)
+    if programs.refused:
+        print(f"error: {programs.message}", file=sys.stderr)
+        return 2
+    if programs.problems:
+        print(f"warning: {programs.message}", file=sys.stderr, flush=True)
     jobs = batch.jobs()
 
     same = shared(jobs)
@@ -781,7 +793,8 @@ def _run(args: argparse.Namespace) -> int:
         if not jobs:
             print(f"nothing to run; {args.out}/ holds every run complete")
             return 0
-    jobs = [dataclasses.replace(j, scratch=args.scratch) for j in jobs]
+    jobs = [dataclasses.replace(j, scratch=args.scratch, program_problems=programs.problems)
+            for j in jobs]
     plan = batch.plan(jobs=jobs, mode=args.mode or estimate.DEFAULT_MODE)
     gen = batch.resolved_generator
     st = batch.resolved_settings

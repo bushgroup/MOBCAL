@@ -72,7 +72,7 @@ file is moved, edited, or deleted.
 |---|---|
 | `mobcal_version` | The version of the package. |
 | `name` | The name of the run directory. |
-| `binary` | The gas, the path of the program, the command, and `build`, the entry that `mobcal build` wrote for the program when it compiled it: the source and the include files with their SHA-256, the SHA-256 of the executable, the compiler, the flags, the platform, the commit, and the time. `build` is `null` when no `build.json` lies beside the program. |
+| `binary` | The gas, the path of the program, the command, and `build`, the entry that `mobcal build` wrote for the program when it compiled it: the source and the include files with their SHA-256, the SHA-256 of the executable, the compiler, the flags, the platform, the commit, and the time. `build` is `null` when no `build.json` lies beside the program. `problems` is there only when the program did not check and ran all the same, since `MOBCAL_BIN_DIR` named it ([`mobcal run`](command-line.md#mobcal-run)). |
 | `input` | The path of the input as given, the name it was copied under, its SHA-256, its number of atoms, and its number of coordinate sets. For an ion file, also the format, the SHA-256 of the `.mfj` written from it, the charge mode, and what the import record of the ion file says of the source of its charges. |
 | `mobcal_in` | The seed, the generator, and for a divided run the number of processes (`split`) and the dealing; these two are `null` for a run as one process. |
 | `method`, `method_file` | The key of a shipped method, the name of a method file, or `custom`; and for a method file, its path and SHA-256. |

@@ -12,6 +12,7 @@ results folder; at a pause it is the folder as it stands, written again when the
 
 from __future__ import annotations
 
+import dataclasses
 import traceback
 
 from PySide6.QtCore import QThread, Signal
@@ -31,13 +32,15 @@ class BatchWorker(QThread):
 
     def __init__(self, batch: Batch, sizes: dict | None = None,
                  launcher: Launcher | None = None, cpus: int | None = None,
-                 mode: str = estimate.DEFAULT_MODE) -> None:
+                 mode: str = estimate.DEFAULT_MODE,
+                 program_problems: tuple[str, ...] = ()) -> None:
         super().__init__()
         self.batch = batch
         self._sizes = dict(sizes or {})
         self._launcher = launcher
         self._cpus = cpus
         self._mode = mode
+        self._program_problems = program_problems  # recorded with every run
         self._stop = Stop()
         self.summary: Summary | None = None
 
@@ -57,7 +60,8 @@ class BatchWorker(QThread):
 
     def run(self) -> None:  # QThread's entry point, on the worker thread
         try:
-            jobs = self.batch.to_run()
+            jobs = [dataclasses.replace(j, program_problems=self._program_problems)
+                    for j in self.batch.to_run()]
             same = shared(jobs)  # a queue saved by a version that did not refuse it
             if same:
                 self.failed.emit("; ".join(map(str, same)))

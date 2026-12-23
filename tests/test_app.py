@@ -53,6 +53,7 @@ from PySide6.QtWidgets import (  # noqa: E402
 import mobcal  # noqa: E402
 from mobcal import batch as batches  # noqa: E402
 from mobcal import cli, docs, estimate, fortran, methods, options  # noqa: E402
+from mobcal import run as driver  # noqa: E402
 from mobcal.app import inputs, theme, tip  # noqa: E402
 from mobcal.app import window as win  # noqa: E402
 from mobcal.app.store import Store  # noqa: E402
@@ -61,6 +62,7 @@ from mobcal.io import exp6, ion  # noqa: E402
 from mobcal.io.ion import Ion  # noqa: E402
 from mobcal.io.mfj import Atom, Mfj  # noqa: E402
 from mobcal.run import Job  # noqa: E402
+from test_programs import programs_in  # noqa: E402
 
 CHOLINE_2018 = Path(__file__).resolve().parent / "data" / "ion" / "choline_2018.mfj"
 
@@ -1425,3 +1427,70 @@ def test_a_calculation_never_loads_qt():
                          check=True).stdout.split()
     assert out[-1] == "False"
     assert win.seeds(3) == (5013489, 5013490, 5013491)
+
+
+@pytest.fixture
+def checked(window, tmp_path, monkeypatch) -> Path:
+    """The window with no launcher of its own, so it checks its programs: placeholders in a
+    checkout's ``build/fortran`` under ``tmp_path`` that check, the stand-in run in their place.
+    Returns their directory."""
+    monkeypatch.delenv("MOBCAL_BIN_DIR", raising=False)
+    monkeypatch.setattr(fortran, "ROOT", tmp_path)
+    monkeypatch.setattr(driver, "default_launcher", launcher)
+    window.launcher = None
+    return programs_in(tmp_path / "build" / "fortran")
+
+
+def test_add_batch_refuses_programs_that_do_not_check(window, checked, qtbot, tmp_path):
+    w = window
+    add(qtbot, w, write_input(tmp_path / "s.mfj", "ok"))
+    programs_in(checked, "he")
+    w.add_batch_clicked()
+    assert w.queue.count() == 0 and w._warnings[0].endswith("run `mobcal build`")
+    assert not list((tmp_path / "results").glob("*")) and w.programs_label.text() == ""
+
+
+def test_a_queued_batch_stays_queued_when_its_program_is_refused(window, checked, qtbot,
+                                                                  tmp_path):
+    w = window
+    add(qtbot, w, write_input(tmp_path / "s.mfj", "ok"))
+    w.add_batch_clicked()
+    programs_in(checked, "he")  # built again from other sources after Add batch
+    w.toggle_clicked()
+    assert w.worker is None and w.state == win.IDLE and len(w.queued()) == 1
+    assert len(w._warnings) == 1 and w.toggle_button.isEnabled()
+    programs_in(checked)
+    w.toggle_clicked()
+    wait_idle(qtbot, w)
+    assert [r.status for r in w.results] == ["ok"]
+
+
+def test_the_next_batch_of_a_running_queue_is_checked_too(window, checked, qtbot, tmp_path,
+                                                          monkeypatch):
+    w = window
+    add(qtbot, w, write_input(tmp_path / "s.mfj", "ok"))
+    w.add_batch_clicked()
+    w.seeds_spin.setValue(2)
+    w.add_batch_clicked()
+
+    def rebuilt_meanwhile(job: Job) -> list[str]:
+        programs_in(checked, "he")
+        return launcher(job)
+
+    monkeypatch.setattr(driver, "default_launcher", rebuilt_meanwhile)
+    w.toggle_clicked()
+    qtbot.waitUntil(lambda: w.worker is None and bool(w._warnings), timeout=30_000)
+    assert w.state == win.IDLE and w.queue.count() == 1 and w.queued()[0].seeds[1:]
+
+
+def test_under_mobcal_bin_dir_the_window_warns_and_runs(window, checked, qtbot, tmp_path,
+                                                        monkeypatch):
+    w = window
+    monkeypatch.setenv("MOBCAL_BIN_DIR", str(programs_in(tmp_path / "named", "he")))
+    add(qtbot, w, write_input(tmp_path / "s.mfj", "ok"))
+    assert w.programs_label.text().startswith("Warning: the helium program in ")
+    run(w)
+    wait_idle(qtbot, w)
+    assert not w._warnings and [r.status for r in w.results] == ["ok"]
+    record = json.loads((w.results[0].job.run_dir / "record.json").read_text(encoding="utf-8"))
+    assert len(record["binary"]["problems"]) == 1

@@ -165,6 +165,12 @@ is unavailable while an input is being read or needs a choice, and the line unde
 which. **Start queue** starts the top batch, and each batch after it starts when the one before
 ends.
 
+At **Add batch**, and again when each batch starts, the window checks the program of the batch as
+`mobcal run` does ([`mobcal run`](command-line.md#mobcal-run)). When the program does not check,
+the window says what to do, **Add batch** adds nothing, and a batch already queued stays in the
+queue. A program in the directory that `MOBCAL_BIN_DIR` names runs all the same, with a
+warning under the form.
+
 To pause, choose **Pause queue**, as the second button reads while a batch runs. A run cannot save
 its place partway, so a pause waits for the runs in flight: no new run of the batch starts, the
 runs already started finish and keep their results, and the button reads **Pausing…** until the

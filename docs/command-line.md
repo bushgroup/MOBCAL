@@ -49,7 +49,7 @@ usage: mobcal build [-h] [--gas {he,n2}] [--out DIR]
 
 ## mobcal run
 
-Run calculations in parallel. Ctrl+C, or SIGTERM from kill or from a batch scheduler at a time limit or a cancel, stops the batch: the programs running are ended, every run that did not finish is recorded stopped, the summary files are written, and the command exits with status 128 plus the number of the signal. The same command with `--skip-done` runs what is left.
+Run calculations in parallel. Ctrl+C, or SIGTERM from kill or from a batch scheduler at a time limit or a cancel, stops the batch: the programs running are ended, every run that did not finish is recorded stopped, the summary files are written, and the command exits with status 128 plus the number of the signal. The same command with `--skip-done` runs what is left. Before a batch starts, the program of its gas is checked: it must be the file recorded when it was built, from the sources this version of MOBCAL carries. One that does not check is refused with exit status 2, and the message says to run mobcal build or, in an installed copy, to reinstall. A program in the directory that MOBCAL_BIN_DIR names runs all the same, with a warning, and the record of each run lists what does not check.
 
 ```
 usage: mobcal run [-h] [--method KEY|PATH] [--seeds N[,N...]] [--rng {philox,ranlux}]

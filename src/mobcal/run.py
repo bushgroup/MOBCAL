@@ -209,6 +209,9 @@ class Job:
     # whether the result file embeds the ion document (RESULT_ION_MODES); like scratch, not a
     # setting of the calculation
     result_ion: str = field(default=DEFAULT_RESULT_ION, compare=False)
+    # why the program does not check, when it runs all the same (mobcal.fortran.Programs); the
+    # record names them, and they are no setting of the calculation either
+    program_problems: tuple[str, ...] = field(default=(), compare=False)
     # the method the job was made from, which its record names while the job's fields are the
     # method's; None: the record names the shipped method the fields make, or custom
     method_from: methods.Method | None = field(default=None, compare=False, repr=False)
@@ -1121,6 +1124,9 @@ def _write_record(r: Result, command: list[str], staged: Staged, started: dt.dat
     ``ion_charges``: the charge mode and what the import record says the charges are, for the
     methods text. A ``.mfj`` is staged as it is and its block is what it always was.
 
+    The ``binary`` block holds the ``build.json`` entry of the program, and ``problems`` when
+    that program does not check and ran all the same (``MOBCAL_BIN_DIR``).
+
     ``extra`` adds a split run's ``split`` block (``harvest_split``) and ``scratch`` block (the
     mode; ``clear_scratch`` adds what it removed). Returns the path and the document."""
     j, mfj = r.job, staged.mfj
@@ -1134,7 +1140,8 @@ def _write_record(r: Result, command: list[str], staged: Staged, started: dt.dat
     doc = {
         "mobcal_version": mobcal.__version__,
         "name": j.label,
-        "binary": {"gas": j.gas, "path": str(exe), "command": list(command), "build": build},
+        "binary": {"gas": j.gas, "path": str(exe), "command": list(command), "build": build,
+                   **({"problems": list(j.program_problems)} if j.program_problems else {})},
         "input": inp,
         "mobcal_in": {"seed": j.seed, "generator": j.generator, "split": j.split,
                       "dealing": j.dealing if j.split else None},
