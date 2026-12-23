@@ -195,6 +195,24 @@ def test_a_failed_run_has_no_results_and_every_other_key(tmp_path, validator, la
     assert doc["inputs"]["method"]["name"] == "2012-philox-he"
 
 
+def test_a_nitrogen_run_that_did_not_end_ok_is_valid(tmp_path, validator):
+    # The schema's nitrogen rule, TM only, took null results for both of its branches and
+    # refused every such file (through 2.2.1).
+    job = Job(write_input(tmp_path / "x.mfj", "refuse"), "n2", 1, tmp_path)
+    assert not run_one(job, launcher).ok
+    doc = result(job)
+    assert doc["results"] is None
+    valid(validator, doc)
+    ok = Job(write_input(tmp_path / "y.mfj", "ok"), "n2", 1, tmp_path)
+    assert run_one(ok, launcher).ok
+    good = result(ok)
+    valid(validator, good)
+    for where in (good["results"]["cross_sections"], good["results"]["conformers"][0]):
+        where["PA"] = {"value": 60.0, "unit": "angstrom^2"}
+        assert not validator.is_valid(good)  # the rule still holds
+        del where["PA"]
+
+
 def test_a_mfj_no_table_can_name_is_recorded_by_its_file(tmp_path, validator):
     # Bromide, key 35, which no shipped table defines: no ion document can be read from it, and
     # the real program refuses it after the run directory is made.

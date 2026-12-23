@@ -84,7 +84,7 @@
           "results": {
             "oneOf": [
               {"type": "null"},
-              {"properties": {
+              {"type": "object", "properties": {
                 "cross_sections": {"propertyNames": {"const": "TM"}},
                 "conformers": {"items": {"propertyNames": {"enum": ["set", "TM"]}}}
               }}
