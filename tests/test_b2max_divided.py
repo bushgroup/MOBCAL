@@ -23,6 +23,7 @@ trajectory of the search can be lost, is behind the ``nitrogen`` marker.
 
 from __future__ import annotations
 
+import json
 import shutil
 import struct
 import subprocess
@@ -34,7 +35,7 @@ import gate
 from mobcal import fortran, parameters
 from mobcal.io.infile import InFile
 from mobcal.io.outfile import OutFile
-from mobcal.run import OUTPUT_NAME, Job, run_many
+from mobcal.run import OUTPUT_NAME, SEARCH_MARKER, Job, run_many, shares_search
 from mobcal.settings import DEFAULTS
 from test_split import diagnostics, failed_count, shared
 
@@ -46,11 +47,12 @@ trajectory was lost, whether it failed energy conservation, and the process that
 MONTE_CARLO = " number of complete cycles (itn) ="
 SMALL = DEFAULTS.replace(itn=2, inp=10, imp=50, inum=1000)
 SEED = 5013489
+STEPS = "b2max-[0-9]*"  # the files of the steps, and not the one that says they are shared
 
 
 def steps(d: Path) -> dict[str, tuple]:
     out = {}
-    for p in sorted(d.glob("b2max-*.dat")):
+    for p in sorted(d.glob(STEPS + ".dat")):
         raw = p.read_bytes()
         assert len(raw) == STEP.size, p.name
         f = STEP.unpack(raw)
@@ -89,7 +91,7 @@ def check_divided(serial: OutFile, r, W: int) -> dict[str, tuple]:
         worker = OutFile.read(r.job.worker_dir(w) / OUTPUT_NAME)
         assert prologue(worker.lines) == prologue(serial.lines), w
     found = steps(d)
-    assert found and len(found) == len(list(d.glob("b2max-*"))), sorted(d.glob("b2max-*.[!d]*"))
+    assert found and len(found) == len(list(d.glob(STEPS))), sorted(d.glob("b2max-*.[!d]*"))
     assert {f[-1] for f in found.values()} <= set(range(1, W + 1))
     assert {f[0] for f in found.values()} == {1} and {f[1] for f in found.values()} == {1, 2}
     return found
@@ -99,10 +101,10 @@ def _pair(tmp_path, launcher, input_, W: int, generator: str, dealing: str, s=SM
           gas: str = "he"):
     jobs = [Job(input_, gas, SEED, tmp_path, name="serial", generator=generator, settings=s),
             Job(input_, gas, SEED, tmp_path, name="divided", generator=generator, settings=s,
-                split=W, dealing=dealing, scratch="keep")]
+                split=W, dealing=dealing, scratch="keep", search="shared")]
     serial, divided = run_many(jobs, workers=2, launcher=launcher).results
     assert serial.ok, serial.message
-    assert not list(serial.job.run_dir.glob("b2max-*"))  # a serial run keeps no step
+    assert not list(serial.job.run_dir.glob(STEPS))  # a serial run keeps no step
     return OutFile.read(serial.output), divided
 
 
@@ -138,13 +140,17 @@ def _stage(d: Path, input_: Path, split: tuple[int, int], s=SMALL, gas: str = "h
     s.render(d)
 
 
-def _by_hand(binary: Path, run: Path, input_: Path, W: int, plant=()) -> tuple[list[int], int]:
+def _by_hand(binary: Path, run: Path, input_: Path, W: int, plant=(),
+             share: bool = True) -> tuple[list[int], int]:
     """A divided run made as the driver makes one, static dealing, with ``plant`` files written
-    into the run directory before any process starts: the workers' exit statuses and the
+    into the run directory before any process starts, and the file that tells the processes
+    to share the search unless ``share`` is false: the workers' exit statuses and the
     combining run's."""
     _stage(run, input_, (W, 0))
     for w in range(1, W + 1):
         _stage(run / f"w{w:02d}", input_, (W, w))
+    if share:
+        (run / SEARCH_MARKER).write_bytes(b"")
     for name, data in plant:
         (run / name).write_bytes(data)
     procs = [subprocess.Popen([str(binary)], cwd=run / f"w{w:02d}", stdin=subprocess.DEVNULL,
@@ -170,7 +176,7 @@ def reference(pool, tmp_path_factory):
     codes, rc = _by_hand(pool.binaries["he"], d / "run", gate.CHOLINE, 3)
     assert codes == [0, 0, 0] and rc == 0
     assert shared(OutFile.read(d / "run" / OUTPUT_NAME).lines) == shared(serial.lines)
-    assert not list((d / "serial").glob("b2max-*"))  # a serial run keeps no step
+    assert not list((d / "serial").glob(STEPS))  # a serial run keeps no step
     return serial, d / "run", steps(d / "run")
 
 
@@ -181,7 +187,7 @@ def alone(pool, tmp_path_factory, reference):
     _, run, _ = reference
     d = tmp_path_factory.mktemp("combining-alone") / "run"
     shutil.copytree(run, d)
-    for p in d.glob("b2max-*"):
+    for p in d.glob(STEPS):
         p.unlink()
     (d / OUTPUT_NAME).unlink()
     subprocess.run([str(pool.binaries["he"])], cwd=d, check=True, stdin=subprocess.DEVNULL,
@@ -248,11 +254,50 @@ def test_a_serial_run_does_not_reach_the_divided_search(gas):
     text = (fortran.FORTRAN_DIR / fortran.SOURCE[gas]).read_text(encoding="latin-1")
     i = text.index("c     determine b2max\n")
     j = text.index(" 3031 continue\n")
-    guard = ("      if(iwtot.gt.0) then\n      call b2div(inp,pgst,b2max,cosx,ibstmx,rmaxx,dbst2,"
+    guard = ("      ish=0\n      if(iwtot.gt.0) call b2ask(ish)\n      if(ish.eq.1) then\n"
+             "      call b2div(inp,pgst,b2max,cosx,ibstmx,rmaxx,dbst2,"
              "dbst22,\n     ?mu,ro,eo,cang,iic,inatom,emaxx,emaxy,emaxz,ang)\n      goto 3031\n"
              "      endif\n      do 3030 ig=inp,1,-1\n")
     assert text[i:j].count(guard) == 1 and text.count("call b2div") == 1
     assert text.count("call b2step") == 0 and text.count("iqsr=1") == 0
+    assert text.count("ish") == 4  # set nowhere else
+
+
+def test_processes_not_told_to_share_make_the_search_themselves(pool, tmp_path, reference):
+    # Without the file in the directory they share, each process runs the loop of mobil2, as
+    # before the search could be shared, and no step is written.
+    serial, _, _ = reference
+    codes, rc = _by_hand(pool.binaries["he"], tmp_path / "run", gate.CHOLINE, 3, share=False)
+    assert codes == [0, 0, 0] and rc == 0
+    combined = OutFile.read(tmp_path / "run" / OUTPUT_NAME)
+    assert shared(combined.lines) == shared(serial.lines)
+    assert prologue(combined.lines) == prologue(serial.lines)
+    assert not list((tmp_path / "run").glob("b2max-*"))
+
+
+def test_the_driver_shares_the_search_where_it_is_long(pool, tmp_path):
+    # Choline in helium, a search of half a second: the files would cost more than they save.
+    # In nitrogen, and for a 433-atom ion in either gas, the estimate puts it past SHARE_MIN.
+    def job(gas, **kw):
+        return Job(gate.CHOLINE, gas, SEED, tmp_path, split=4, settings=SMALL, **kw)
+    assert not shares_search(job("he"), 21, 1) and shares_search(job("n2"), 21, 1)
+    assert shares_search(job("he"), 433, 1) and shares_search(job("he"), 433, 3)
+    assert shares_search(job("he", search="shared"), 21, 1)
+    assert not shares_search(job("n2", search="own"), 21, 1)
+    with pytest.raises(ValueError, match="search must be one of"):
+        job("he", search="sometimes")
+    # and a run says in its record which it was, with the steps on disk only when shared
+    jobs = [Job(gate.CHOLINE, "he", SEED, tmp_path, name=n, split=3, settings=SMALL,
+                scratch="keep", search=how) for n, how in (("auto", "auto"), ("yes", "shared"))]
+    auto, yes = run_many(jobs, workers=2, launcher=pool.launcher).results
+    assert auto.ok and yes.ok, (auto.message, yes.message)
+    assert (auto.output.read_bytes().replace(b"\r", b"")
+            == yes.output.read_bytes().replace(b"\r", b""))
+    for r, how in ((auto, "own"), (yes, "shared")):
+        record = json.loads((r.job.run_dir / "record.json").read_text(encoding="utf-8"))
+        assert record["split"]["search"] == how
+        assert (r.job.run_dir / SEARCH_MARKER).is_file() == (how == "shared")
+        assert bool(list(r.job.run_dir.glob(STEPS))) == (how == "shared")
 
 
 LOST = " trajectory lost:"
@@ -270,7 +315,8 @@ def test_a_trajectory_lost_in_the_search_is_printed_where_the_serial_run_prints_
     s = DEFAULTS.replace(itn=1, imp=1, inum=1000)
     W = 8
     jobs = [Job(ion, "n2", SEED, tmp_path, name="serial", settings=s),
-            Job(ion, "n2", SEED, tmp_path, name="divided", settings=s, split=W, scratch="keep")]
+            Job(ion, "n2", SEED, tmp_path, name="divided", settings=s, split=W, scratch="keep",
+                search="shared")]
     one, r = run_many(jobs, workers=2, launcher=lambda job: [str(binary)]).results
     assert one.ok and r.ok, (one.message, r.message)
     serial, combined = OutFile.read(one.output).lines, OutFile.read(r.output).lines
@@ -287,5 +333,5 @@ def test_a_trajectory_lost_in_the_search_is_printed_where_the_serial_run_prints_
         worker = OutFile.read(r.job.worker_dir(w) / OUTPUT_NAME)
         assert prologue(worker.lines) == prologue(serial), w
     found = steps(r.job.run_dir)
-    assert len(found) == len(list(r.job.run_dir.glob("b2max-*")))
+    assert len(found) == len(list(r.job.run_dir.glob(STEPS)))
     assert sum(f[-3] for f in found.values()) >= len(lost)

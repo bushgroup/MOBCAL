@@ -1839,11 +1839,14 @@ c
      ?' impact parameter',//1x,
      ?'minimum value of (1-cosX) =',1pe11.4,/)
 c
-c     in a divided run (fourth record of mobcal.in) the processes
-c     share the trajectories of this search through files, and the
-c     loop below runs in b2div over what they hold (mobcal_b2max.inc)
+c     in a divided run (fourth record of mobcal.in) whose directory
+c     holds the file b2max-shared, the processes share the
+c     trajectories of this search through files, and the loop below
+c     runs in b2div over what they hold (mobcal_b2max.inc)
 c
-      if(iwtot.gt.0) then
+      ish=0
+      if(iwtot.gt.0) call b2ask(ish)
+      if(ish.eq.1) then
       call b2div(inp,pgst,b2max,cosx,ibstmx,rmaxx,dbst2,dbst22,
      ?mu,ro,eo,cang,iic,inatom,emaxx,emaxy,emaxz,ang)
       goto 3031

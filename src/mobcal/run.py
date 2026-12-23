@@ -167,6 +167,11 @@ CSV_COLUMNS = ("name", "input", "gas", "seed", "rng", "method", *settings.NAMES,
 BLOCK_GLOB = "block-*.dat"
 CLAIM_GLOB = "claim-*"  # a claiming worker's claim files, in the run directory
 SEARCH_GLOB = "b2max-*"  # the steps of the b2max search a split run's processes share, there too
+SEARCH_MARKER = "b2max-shared"  # the file there that tells the processes to share the search
+# Whether a split run's processes share the b2max search (Job.search): each making its own, as
+# before the search could be shared; sharing it; or, the default, sharing it where the
+# estimate says the search is long enough to repay the files (mobcal.estimate.SHARE_MIN).
+SEARCH_MODES = ("auto", "shared", "own")
 POLL_SECONDS = 0.25  # how often a split run counts its workers' block files
 SIGNALLED_GRACE = 5.0  # how long a run whose binary died of a signal waits for the batch's stop
 STOP_SIGNALS = tuple(getattr(signal, n) for n in ("SIGINT", "SIGTERM") if hasattr(signal, n))
@@ -207,6 +212,9 @@ class Job:
     # what a successful split run leaves of its scratch (SCRATCH_MODES); not a setting of the
     # calculation, so never in the label, the method or the comparison of two jobs
     scratch: str = field(default=DEFAULT_SCRATCH, compare=False)
+    # whether a split run's processes share the b2max search (SEARCH_MODES); it moves time and
+    # no number, so it is not a setting of the calculation either
+    search: str = field(default="auto", compare=False)
     # whether the result file embeds the ion document (RESULT_ION_MODES); like scratch, not a
     # setting of the calculation
     result_ion: str = field(default=DEFAULT_RESULT_ION, compare=False)
@@ -231,6 +239,8 @@ class Job:
             raise ValueError(f"generator must be one of {GENERATORS}, not {self.generator!r}")
         if self.dealing not in DEALINGS:
             raise ValueError(f"dealing must be one of {DEALINGS}, not {self.dealing!r}")
+        if self.search not in SEARCH_MODES:
+            raise ValueError(f"search must be one of {SEARCH_MODES}, not {self.search!r}")
         if self.scratch not in SCRATCH_MODES:
             raise ValueError(f"scratch must be one of {SCRATCH_MODES}, not {self.scratch!r}")
         if self.result_ion not in RESULT_ION_MODES:
@@ -832,6 +842,10 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
     _prepare(job, d, (total, 0), pset, staged)  # the combining run, which never claims
     for w in expected:
         _prepare(job, job.worker_dir(w), (total, w), pset, staged, job.dealing)
+    shared = shares_search(job, staged.mfj.atoms, coordinate_sets)
+    if shared:  # after _prepare, which removes the marker of an earlier run with its steps
+        (d / SEARCH_MARKER).write_text("the processes of this run share the b2max search\n",
+                                       encoding="ascii", newline="\n")
 
     t0 = time.perf_counter()
     procs: dict[int, subprocess.Popen] = {}
@@ -914,7 +928,18 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
     r = _collect(job, d, rc, time.perf_counter() - t0)
     harvest = harvest_split(d, total, job.dealing, coordinate_sets, blocks_per_set, started,
                             owners, starts, {w: p.returncode for w, p in procs.items()})
+    harvest["search"] = "shared" if shared else "own"
     return r, harvest
+
+
+def shares_search(job: Job, atoms: int, coordinate_sets: int) -> bool:
+    """Whether the processes of a split run share the b2max search: as ``Job.search`` says, and
+    under ``auto`` where the estimate puts the search of one coordinate set at
+    ``mobcal.estimate.SHARE_MIN`` seconds or more."""
+    if job.search != "auto":
+        return job.search == "shared"
+    from mobcal import estimate  # here, since estimate imports this module
+    return estimate.cost(atoms, coordinate_sets, job.gas, job.settings, job.exp6).search > 0
 
 
 # --- what a split run's workers leave, and its removal ------------------------------------

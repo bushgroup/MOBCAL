@@ -1266,14 +1266,43 @@ def test_the_curve_rises_with_atoms():
             assert b.prologue > a.prologue and b.trajectories > a.trajectories
 
 
-def test_a_split_pays_the_prologue_twice():
+def test_a_split_pays_the_prologue_twice_but_for_the_search():
     c = estimate.Cost(10.0, 400.0)
     assert c.wall() == 410.0 and c.wall(1) == 410.0 and c.wall(40) == 30.0
+    # The b2max search the processes make once, between them: the rest of the prologue twice,
+    # the search divided among them and the part of it they cannot divide.
+    s = estimate.Cost(10.0, 400.0, search=4.0)
+    shared = 4.0 * (1 / 40 + estimate.SEARCH_SERIAL) + 40 * estimate.SEARCH_FILES
+    assert s.wall() == 410.0 and s.before() == s.before(1) == 10.0
+    assert s.shared(40) == pytest.approx(shared) and s.before(40) == pytest.approx(6 + shared)
+    assert s.wall(40) == pytest.approx(2 * 6 + shared + 10)
+    # In nitrogen and under the exp-6 potential the prologue is the search; in helium it is the
+    # part that does not follow inum.
+    for gas, exp6 in (("n2", False), ("he", True), ("n2", True)):
+        c = estimate.cost(433, 2, gas, exp6=exp6)
+        assert c.search == c.prologue
+    he, twice = (estimate.cost(433, 1, "he", settings.resolve(inum=n)) for n in (250_000, 500_000))
+    assert he.search == twice.search == pytest.approx((1 - estimate.PROJECTION_SHARE) * 36.3)
+    assert he.prologue == pytest.approx(36.3) and twice.prologue > he.prologue
+    # The 433-atom ion in nitrogen at 2/40/1000 across 20 processes: 359 s of search in every
+    # process before, about 47 s among them now, and the wall measured at 1,565 s.
+    n2 = estimate.cost(433, 1, "n2", settings.resolve(itn=2))
+    assert n2.before(20) == pytest.approx(359 * (0.05 + estimate.SEARCH_SERIAL)
+                                          + 20 * estimate.SEARCH_FILES)
+    assert n2.wall(20) == pytest.approx(n2.before(20) + n2.floor)
+    assert 1565 < n2.wall(20) < 1.05 * 1565 and n2.wall(20) < 2 * 359 + n2.floor - 600
+    # A search under SHARE_MIN seconds is not shared, the files costing more than its steps:
+    # choline in helium, whose every process makes its own as before.
+    small = estimate.cost(21, 1, "he")
+    assert 0.27 * 1.81 < estimate.SHARE_MIN and small.search == 0
+    assert small.before(40) == small.prologue == pytest.approx(1.81)
+    assert small.wall(40) == pytest.approx(2 * 1.81 + small.trajectories / 40)
+    assert estimate.cost(21, 1, "n2").search == pytest.approx(6.80)
 
 
 def test_a_split_waits_on_its_costliest_block():
     c = estimate.Cost(10.0, 400.0, floor=30.0)
-    assert c.wall(10) == 60.0 and c.wall(40) == 50.0  # 2 * 10 + max(400 / W, 30)
+    assert c.wall(10) == 60.0 and c.wall(40) == 50.0  # 2 * 10 + max(400 / W, 30), no search
     assert c.widest == pytest.approx(400 / 30) and c.efficiency(10) == pytest.approx(410 / 600)
     assert estimate.Cost(10.0, 400.0).widest == float("inf")
     # The floor is the slowest velocity point's block: SLOWEST times the mean block, per set.
@@ -1292,7 +1321,7 @@ def test_allocation(tmp_path):
     many = estimate.allocate(jobs, cpus=4, mode=most)
     assert many.workers == 4 and {j.split for j in many.jobs} == {None}
     two_cores = estimate.allocate(jobs[:1], cpus=2, mode=most)
-    assert two_cores.jobs[0].split == 2  # 2 * 1.81 + 167 / 2 is well under 0.8 * 168.6
+    assert two_cores.jobs[0].split == 2  # about 3 + 167 / 2 is well under 0.8 * 168.6
     # The prologue dominating, as in the 2000 release's example at imp 25 with its projection
     # pass per set: no split however many cores, in any mode.
     st = settings.resolve(imp=1)

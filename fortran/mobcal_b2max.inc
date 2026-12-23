@@ -15,7 +15,28 @@ c     it if no process has begun to, and otherwise evaluates a step
 c     further on that no process has begun, so that the processes
 c     share the steps of a velocity point. A step evaluated and never
 c     read by the loop leaves nothing in the output or in ifailc.
-c     A run with no fourth record does not come here.
+c     A run with no fourth record does not come here, and a divided
+c     run comes here only if the directory its processes share holds
+c     the file b2max-shared (B2ASK): the files cost more than the
+c     trajectories of a small ion in helium, so whoever starts the
+c     processes says whether they share. Without the file each
+c     process makes the search of MOBIL2 itself.
+c
+      subroutine b2ask(ish)
+      implicit double precision (a-h,m-z)
+      common/split/iwtot,iwme,inum,inor,iclaim
+      ish=0
+      if(iwme.gt.0) open(19,file='../b2max-shared',status='old',
+     ?iostat=ios)
+      if(iwme.eq.0) open(19,file='b2max-shared',status='old',
+     ?iostat=ios)
+      if(ios.ne.0) return
+      close(19)
+      ish=1
+      return
+      end
+c
+c     ***************************************************************
 c
       subroutine b2div(inp,pgst,b2max,cosx,ibstmx,rmaxx,dbst2,dbst22,
      ?mu,ro,eo,cang,iic,inatom,fp1,fp2,fp3,ang)

@@ -5,12 +5,27 @@ part proportional to the trajectories of the trajectory method. The first is the
 asymmetry scan, in helium the projection and hard-sphere pass (``inum`` trajectories), the
 orientation, the velocity grid and the b2max search; the second is ``itn * inp * imp``
 trajectories at a cost per trajectory that grows with the atom count. A serial run pays
-``prologue + trajectories``. A run split across W processes pays the prologue in every worker
-and once more in the combining run, and its workers, claiming blocks slowest velocity point
-first, end within a fraction of a block of each other unless one block outlasts the even
-share, so its wall is ``2 * prologue + max(trajectories / W, floor)``, the floor being the
-costliest block (the slowest velocity point's, ``SLOWEST`` times the mean block, summed over
-the sets). Measured (lab record, task 47: the claimed dealing on one workstation, choline in
+``prologue + trajectories``. A run split across W processes pays the prologue but for the
+b2max search in every worker and once more in the combining run; the search its processes make
+once, between them (``Cost.search``, ``Cost.shared``); and its workers, claiming blocks slowest
+velocity point first, end within a fraction of a block of each other unless one block outlasts
+the even share. Its wall is therefore ``2 * (prologue - search) + shared(W) + max(trajectories
+/ W, floor)``, the floor being the costliest block (the slowest velocity point's, ``SLOWEST``
+times the mean block, summed over the sets), and ``shared(W)`` the search divided among W
+processes, ``search * (1 / W + SEARCH_SERIAL) + SEARCH_FILES * W``: the steps of one velocity
+point run at once, the points one after another, and the files that carry them cost each
+process a tenth of a second for each process there is. Measured on the 433-atom protein ion
+in nitrogen (lab record, task 91; one workstation, quiet), the search of 331 s took 58, 41 and
+44 to 46 s among 10, 20 and 40 processes, the walls fell from 3,371, 2,205 and 2,237 to 2,256 s
+to 2,729, 1,565 and 1,628 to 1,713 s, and this model is within -6 to +5 % of the five walls after.
+
+The processes share the search through a file per step, which costs more than the steps of
+a small ion in helium: choline in helium, a search of half a second, took 23.5 s among 10
+processes and 13.2 s among 40 sharing it, against 22.5 and 10.2 s with each process making its
+own. So a run shares the search only where one coordinate set's is ``SHARE_MIN`` seconds or
+more by this model (``mobcal.run.shares_search``); below that ``Cost.search`` is 0 and the wall
+is what it was before the search could be shared, ``2 * prologue + max(trajectories / W,
+floor)``. Measured (lab record, task 47: the claimed dealing on one workstation, choline in
 helium and nitrogen at W = 10, 20 and 40 and a 433-atom protein ion in nitrogen at W = 20 and
 40) this is within -14 to +4 % of every wall given each run's own costs; without the floor the
 protein ion at W = 40 was 39 % under. Splitting therefore pays when the trajectories dominate
@@ -119,15 +134,19 @@ SLOWEST: dict[str, tuple[tuple[int, float], ...]] = {
 }
 EXP6 = "-exp6"  # after the gas, the points of the exp-6 potential
 PROJECTION_SHARE = 0.73  # of the helium prologue that scales with inum: 0.59 to 0.84 measured
-MAX_SPLIT = 40  # past this the shares are under ten blocks and the doubled prologue dominates
+SHARE_MIN = 5.0  # seconds of search per coordinate set from which a divided run shares it
+SEARCH_SERIAL = 0.075  # of the b2max search that W processes cannot divide, measured at 10 and 20
+SEARCH_FILES = 0.1  # seconds per process that the files of a shared search cost: 0.1 measured
+MAX_SPLIT = 40  # past this the shares are under ten blocks and the prologue paid twice dominates
 MIN_GAIN = 0.8  # split only when the split wall is at most this fraction of the serial wall
 BALANCE = 0.7  # the balanced mode's least efficiency, serial wall / (W * split wall)
 
 # What takes the time before the first trajectory, as ``describe`` says it. Only the helium
 # program runs the projection pass (MOBIL4); in nitrogen the b2max search is nearly all of it.
 PROLOGUE_WORK = {
-    "he": "reading the ion and the projection pass",
-    "n2": "mostly the search for the largest impact parameter at each velocity",
+    "he": "reading the ion and the projection pass, repeated by every process of a divided run",
+    "n2": ("mostly the search for the largest impact parameter at each velocity, which the "
+           "processes of a divided run share"),
 }
 PROLOGUE_WORK |= {g + EXP6: PROLOGUE_WORK["n2"] for g in ("he", "n2")}  # no projection pass
 
@@ -159,14 +178,28 @@ def _curve(gas: str, column: int, atoms: int) -> float:
 @dataclass(frozen=True)
 class Cost:
     """One run's cost on the reference workstation, all coordinate sets."""
-    prologue: float  # seconds each process pays before its trajectories
+    prologue: float  # seconds a serial run pays before its trajectories
     trajectories: float  # seconds of the trajectory method, serial
     floor: float = 0.0  # seconds of the costliest block, summed over the sets
+    search: float = 0.0  # seconds of the prologue that are a b2max search the processes share
+
+    def shared(self, split: int) -> float:
+        """The b2max search made once by the ``split`` processes of a divided run."""
+        if not self.search:
+            return 0.0
+        return self.search * (1 / split + SEARCH_SERIAL) + SEARCH_FILES * split
+
+    def before(self, split: int | None = None) -> float:
+        """What a process spends before its first trajectory."""
+        if not split or split == 1:
+            return self.prologue
+        return self.prologue - self.search + self.shared(split)
 
     def wall(self, split: int | None = None) -> float:
         if not split or split == 1:
             return self.prologue + self.trajectories
-        return 2 * self.prologue + max(self.trajectories / split, self.floor)
+        return (2 * (self.prologue - self.search) + self.shared(split)
+                + max(self.trajectories / split, self.floor))
 
     def efficiency(self, split: int) -> float:
         """Serial wall / (W * split wall): 1 for a run that loses nothing to the split."""
@@ -193,12 +226,15 @@ def slowest(gas: str, atoms: int) -> float:
 def cost(atoms: int, sets: int, gas: str, settings: Settings = DEFAULTS,
          exp6: bool = False) -> Cost:
     gas = model_of(gas, exp6)
-    prologue = _curve(gas, 1, atoms)
+    prologue = search = _curve(gas, 1, atoms)
     if gas == "he":
-        prologue *= (1 - PROJECTION_SHARE) + PROJECTION_SHARE * settings.inum / DEFAULTS.inum
+        search = (1 - PROJECTION_SHARE) * prologue
+        prologue = search + PROJECTION_SHARE * prologue * settings.inum / DEFAULTS.inum
+    if search < SHARE_MIN:  # each process makes its own, which the prologue paid twice covers
+        search = 0.0
     tau = _curve(gas, 2, atoms)
     return Cost(sets * prologue, sets * settings.points * tau,
-                sets * slowest(gas, atoms) * settings.imp * tau)
+                sets * slowest(gas, atoms) * settings.imp * tau, sets * search)
 
 
 def job_cost(job: Job, sizes: dict | None = None) -> Cost | None:
@@ -221,7 +257,7 @@ class Plan:
     cpus: int
     walls: tuple[float | None, ...]  # each job's estimated wall, None if unknown
     seconds: float  # the batch's estimated wall
-    prologue: float  # the longest per-process prologue in the batch
+    prologue: float  # the longest any process of the batch spends before its first trajectory
     mode: str | None = None  # the mode that chose the allocation; None when set by hand
     prologue_gas: str = "he"  # the gas, as model_of has it, of the job with that prologue
 
@@ -250,7 +286,7 @@ def plan(jobs: Sequence[Job], workers: int, cpus: int | None = None,
     costs = [job_cost(j, sizes) for j in jobs]
     walls = tuple(None if c is None else c.wall(j.split) for j, c in zip(jobs, costs, strict=True))
     seconds = _makespan([w or 0.0 for w in walls], workers)
-    prologue, gas = max(((c.prologue, model_of(j.gas, j.exp6))
+    prologue, gas = max(((c.before(j.split), model_of(j.gas, j.exp6))
                          for j, c in zip(jobs, costs, strict=True) if c is not None),
                         default=(0.0, "he"))
     return Plan(tuple(jobs), workers, cpus or cores(), walls, seconds, prologue,
@@ -334,6 +370,5 @@ def describe(p: Plan) -> str:
     line = f"{how}; about {duration(p.seconds)}"
     if p.prologue >= 60:
         line += (f", of which about {duration(p.prologue)} per process before its first "
-                 f"trajectory ({PROLOGUE_WORK[p.prologue_gas]}, repeated by every process of a "
-                 "divided run)")
+                 f"trajectory ({PROLOGUE_WORK[p.prologue_gas]})")
     return line
