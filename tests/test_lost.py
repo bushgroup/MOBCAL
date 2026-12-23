@@ -108,6 +108,8 @@ def test_the_schema_takes_a_file_without_the_key_and_no_half_known_count(
 
 def test_mobcal_run_warns_on_stderr(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("mobcal.run.default_launcher", launcher)
+    # the stand-in runs, so a checkout with no built program passes
+    monkeypatch.setattr(fortran, "find_binary", lambda gas: tmp_path / "unused")
     monkeypatch.setattr(fortran, "check_programs", lambda gas: fortran.Programs(
         gas, tmp_path, (), False))
     inputs = [str(write_input(tmp_path / f"{n}.mfj", label))

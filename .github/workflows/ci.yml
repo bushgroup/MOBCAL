@@ -76,14 +76,15 @@ jobs:
           brew install gcc
           echo "FC=$(brew --prefix gcc)/bin/gfortran" >> "$GITHUB_ENV"
 
+      # UCRT64, because MSYS2 no longer serves gcc-fortran for MINGW64 (December 2026).
       - name: Install gfortran (Windows)
         if: runner.os == 'Windows'
         id: msys2
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
-          install: mingw-w64-x86_64-gcc-fortran
+          install: mingw-w64-ucrt-x86_64-gcc-fortran
 
       # MSYS2's gfortran is used from the runner's own shell, as on a workstation: build() puts
       # its directory on the subprocess PATH, and -static keeps the binary off it afterwards.
@@ -91,7 +92,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $fc = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'mingw64\bin\gfortran.exe'
+          $fc = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64\bin\gfortran.exe'
           "FC=$fc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Compiler
