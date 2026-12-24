@@ -34,21 +34,24 @@ To add inputs, choose **Add files…** or drop files on the list; **Remove** tak
 out. Each row gives the file, its atoms, its coordinate sets, its charges, its net charge, and a
 status, which reads "ready" or says what the input needs before the batch can run.
 
-An ion file, `X.ion.json` ([The ion file](ion-file.md)), or an `.mfj` file runs as it is, and its
+An ion file, `X.ion.json` ([The ion file](ion-file.md)), or an `.mfj` file runs as it is, with the exceptions below, and its
 row shows what the file makes of the charges, read-only. Charges names the charge mode of the
 file: `calc` reads "from file", `equal` reads "uniform", and `none` reads "none". Net charge gives
 the charge the calculation uses. A `calc` row shows the sum of the charge column and a `none` row
 shows 0, whereas an `equal` row shows one value for each gas, "+1 He / +2 N2" for a column that
 sums to 2, because the helium and nitrogen programs read `equal` differently
-([Charges](ion-file.md#charges)). A sum within 0.01 e of an integer is shown as the integer and
+([Charges](ion-file.md#charges)). Under **MOBCAL 2018 (He)** and **MOBCAL 2018 (N2)** both programs
+use the sum, and the row shows that one value. A sum within 0.01 e of an integer is shown as the integer and
 any other sum to three decimals; the tooltip gives the sum of the first coordinate set to six
 decimals, and the sum of every set when they differ by more than 0.01 e. The nitrogen program
 reads a charge on every atom line whatever the mode, so a file with four columns, or an ion file
-with an atom that has no charge, cannot run in nitrogen, and its status says so.
+with an atom that has no charge, cannot run in nitrogen, or in either gas under a 2018 method, and its status says so.
 
 An `.mfj` in the nine-column layout of MobCal-MPI is refused, as `mobcal run` refuses it.
 `ccs-ion import` reads such a file into an ion file, which the window runs ([A `.mfj` as the
-source](import.md#a-mfj-as-the-source)).
+source](import.md#a-mfj-as-the-source)). An `.mfj` in the nine-column layout of the 2018 programs
+runs under the 2018 methods alone. Under any other method its status says so, and the ion file
+imported from it runs under every method.
 
 An ORCA output, a Gaussian output, or an `.xyz` file is imported as `ccs-ion import` imports it
 ([Importing a structure and its charges](import.md)), and its row is where the charges are
@@ -84,7 +87,9 @@ Holding the pointer over a method shows its description, when it has one. A fiel
 method is chosen shows the method as Custom, e.g., "Custom (from MOBCAL 2012 (He))", and the runs
 record `custom`; changing the field back restores the name, and fields that make another method
 show that one. Changing the gas of **MOBCAL 2012 (He)** to N2 therefore shows **MOBCAL 2012
-(N2)**, whereas **MOBCAL 2000 (He)**, which has no nitrogen form, becomes Custom.
+(N2)**, whereas **MOBCAL 2000 (He)**, which has no nitrogen form, becomes Custom. Changing the gas of **MOBCAL 2018 (He)** also gives
+Custom, because the two 2018 methods differ in `imp`. To run the nitrogen method, choose **MOBCAL
+2018 (N2)**.
 
 To keep the fields of the form as a method, choose **File ▸ Save method…**, which writes the gas,
 the element table, the generator, and the six settings to a method file, `NAME.method.json`, asks
@@ -201,8 +206,8 @@ there.
 
 ## Results
 
-The table has one row for each ion in each gas: the trajectory-method cross section and, in helium,
-the projection-approximation and exact hard-sphere values, in Å², each the mean ± s.d. over seeds;
+The table has one row for each ion in each gas: the trajectory-method cross section and, in helium
+except under **MOBCAL 2018 (He)**, the projection-approximation and exact hard-sphere values, in Å², each the mean ± s.d. over seeds;
 the status, whose tooltip gives the reason the program gave for a failed run; and the time the
 program took, summed over the seeds. The status "ok, trajectories lost" marks a completed run in
 which the program abandoned trajectories of the Monte Carlo at its step limit, and its tooltip gives

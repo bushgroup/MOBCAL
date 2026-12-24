@@ -244,7 +244,8 @@ mobcal run ion.mfj --parameters 2000
 mobcal run choline.mfj --method 2012-philox-n2 --parameters my_nitrogen.toml
 ```
 
-The shipped sets are `2012`, for both gases and the default, and `2000`, for helium. The name of
+The shipped sets are `2012`, for both gases and the default, `2000`, for helium, and `2018`, the
+[exp-6 tables](#the-exp-6-tables), for both gases. The name of
 a set stands for the set of that name in the gas of the method, so
 `--method 2012-n2 --parameters 2000` is refused, because nitrogen has no `2000` set. Anything that
 is not the name of a set is read as a path; a file of your own called `2000` is named with its

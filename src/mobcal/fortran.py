@@ -70,12 +70,12 @@ INCLUDES = ("mobcal_ljread.inc", "mobcal_rng.inc", "mobcal_arrays.inc", "mobcal_
 SHA256 = {
     "mobcal_He.f": "db75c32be9d9374f46ba1cfb3cd2853eb34c57f42afa8d908904c4e87fcadb72",
     "mobcal_N2.f": "4fa31fb1db66921cbfbf06be30ba102440b46eb507712b5edcd62bb612a90129",
-    "mobcal_ljread.inc": "cb00ba6d51d4b86dbb1bbc9a6a005cc0d5dcff47e7fb0c84e949c8720336f9b7",
+    "mobcal_ljread.inc": "12fb363a194049ae65f5fc3dd66d7e524b91cf7adb4d96c015f55fb1d7c11b4e",
     "mobcal_rng.inc": "242d6da6e9b406623da9d1af050217613e724fc8fd1dbb3c2b005ae003c90202",
     "mobcal_arrays.inc": "6cfa5f8378315b1193dd154c9228f2b891165ee2437bef27f87833c2a9c6878a",
     "mobcal_settings.inc": "bbf0cc80941b277e31b4bd0e6d5108a0c260c56d38804365d5e16f4fc928f3bd",
     "mobcal_b2max.inc": "ea83b350be9bf97bad5d40831e7997bb58b9b9ce263927a13b695895b1e3b647",
-    "mobcal_chunk.inc": "948d897f2e223ef72f677822387bc62849826bdb03b5dbabe8977b4b6ad809d6",
+    "mobcal_chunk.inc": "b8b8029c70a6c0a02808e8e3849e21addfc2c918425df4b9db4143ea3f49f903",
     "Choline.mfj": "a4cf1c4a14a2a84c49eb9b369df81070f6978c6d9ecd320ea521dc094499d8db",
     "mobcal.in": "5b7804c2fe64b28b1466f9d5df473014d8b623d44efb5674ca3ad78203bc3ecb",
     "sample-output/Choline_He.out":

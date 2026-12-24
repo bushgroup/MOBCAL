@@ -14,7 +14,7 @@
 - [`mobcal render-parameters`](#mobcal-render-parameters): Write the table and the settings the program reads into a directory, for running the program there by hand.
 - [`ccs-ion import`](#ccs-ion-import): Write an ion file from an ORCA output, a Gaussian output, or an .xyz file, with the charges you name, or from a .mfj, with its own.
 - [`ccs-ion type`](#ccs-ion-type): Assign the MMFF94 type of each atom of an ion file from a SMILES of the ion, with RDKit, for the exp-6 potential.
-- [`ccs-ion export`](#ccs-ion-export): Write the .mfj the 2012 program reads from an ion file.
+- [`ccs-ion export`](#ccs-ion-export): Write the .mfj the programs read from an ion file.
 - [`ccs-result unpack`](#ccs-result-unpack): Write the ion and method of a result file back as files, to run the calculation again.
 
 ## mobcal version
@@ -77,9 +77,9 @@ usage: mobcal run [-h] [--method KEY|PATH] [--seeds N[,N...]] [--rng {philox,ran
 
 ### Run settings
 
-The temperature and the five sampling counts the 2012 programs compiled in. Without these, every run uses the values of its method: the 2012 values (temperature 301 K, imp 1000, itn 10, inp 40, inum 250000, inor 30), or under 2000-he, 298 K and imp 25.
+The temperature and the five sampling counts the 2012 programs compiled in. Without these, every run uses the values of its method: the 2012 values (temperature 301 K, imp 1000, itn 10, inp 40, inum 250000, inor 30); under 2000-he, 298 K and imp 25; under 2018-he, 298 K and imp 100; or under 2018-n2, 298 K and imp 50.
 
-- `--temperature T`: The buffer gas temperature in kelvin, 301 K in 2012 and 298 K in 2000. It sets the velocity grid of the trajectory method and the conversion of each cross section to a mobility.
+- `--temperature T`: The buffer gas temperature in kelvin, 301 K in 2012 and 298 K in 2000 and 2018. It sets the velocity grid of the trajectory method and the conversion of each cross section to a mobility.
 - `--imp N`: Trajectories per block of the trajectory method, one block for each velocity point in each cycle.
 - `--itn N`: Cycles of the trajectory method, each an independent estimate of the collision integral, whose standard deviation the output reports.
 - `--inp N`: Velocity points of the trajectory-method integration over the relative velocity.
@@ -165,7 +165,7 @@ usage: ccs-ion type [-h] --smiles SMILES [-o OUT.ion.json] [--force] ION.ion.jso
 
 ## ccs-ion export
 
-Write the .mfj the 2012 program reads from an ion file.
+Write the .mfj the programs read from an ion file.
 
 ```
 usage: ccs-ion export [-h] [--gas {he,n2,both}] [--parameters PATH|NAME] [-o OUT.mfj]

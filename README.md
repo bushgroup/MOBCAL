@@ -140,7 +140,7 @@ hold](docs/mobcal-2012.md#what-the-tests-hold)).
 
 The MMFF94/exp-6 programs of 2017 (helium) and 2018 (nitrogen) are a branch of the same lineage.
 They replace the 12-6 Lennard-Jones term with an exp-6 term and give each atom the parameters of its
-MMFF94 atom type, which the ion must carry. The methods `2018-he` and `2018-n2` are their
+MMFF94 atom type, which the input must provide. The methods `2018-he` and `2018-n2` are their
 calculations, with the published scale factors, 298 K, and 100 or 50 trajectories per block:
 
 ```

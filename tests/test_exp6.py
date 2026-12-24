@@ -43,6 +43,7 @@ import pytest
 
 import gate
 from mobcal import fortran, parameters, settings
+from mobcal.io import exp6 as exp6_input
 from mobcal.io.infile import InFile
 from mobcal.io.outfile import OutFile
 from mobcal.parameters import ParameterError, exp6
@@ -577,12 +578,16 @@ def _nine_lines() -> dict[str, tuple[str, int | None, int]]:
     third = [*five[:8], one[8], *five[9:]]
     later = [*two[:6], *map(_five, two[6:6 + n]), *two[6 + n:]]
     slash = [*five[:8], five[8] + " / 1.0 2.0 3.0 4.0", *five[9:]]
+    word = [*five[:6], *(s + " 1 2 3 4 C" for s in five[6:])]
+    ten = [*five[:6], *(s + " 1 2 3 4 5" for s in five[6:])]
     return {"the 2018 input": ("\n".join(one) + "\n", 1, 0),
             "nine numbers on the third line": ("\n".join(third) + "\n", 3, 0),
             "nine numbers in the second set": ("\n".join(later) + "\n", 1, 1),
             "the MobCal-MPI input": (MOBCALMPI.read_text(encoding="ascii"), 2, 0),
             "five numbers on every line": ("\n".join(five) + "\n", None, 0),
-            "five numbers, a slash, and four more": ("\n".join(slash) + "\n", None, 0)}
+            "five numbers, a slash, and four more": ("\n".join(slash) + "\n", None, 0),
+            "nine numbers and a word": ("\n".join(word) + "\n", None, 0),
+            "ten numbers": ("\n".join(ten) + "\n", None, 0)}
 
 
 @pytest.mark.parametrize("gas", fortran.GASES)
@@ -593,8 +598,10 @@ def test_an_atom_line_of_nine_numbers_is_refused_under_an_element_table(
     stops a 12-6 run with status 1 and the line's number, in the first coordinate set before
     any trajectory and in a later one when NCOORD reaches it; the 2012 read would otherwise
     take five of the nine and say nothing. A line of five numbers reads as it did, also when a
-    slash ends the list-directed read before the ninth."""
+    slash ends the list-directed read before the ninth, and so does a line of more than nine
+    fields. The driver refuses the same inputs as the program, and no others."""
     text, atom, done = _nine_lines()[case]
+    assert bool(exp6_input.lj_problem(text)) == (atom is not None)
     _stage(tmp_path, gas, text, table=parameters.shipped(gas), **QUICK)
     rc, out, console = _run(_binary(pool, gas, gfortran, tmp_path_factory), tmp_path)
     if atom is None:

@@ -58,8 +58,8 @@ orientation at each velocity point in each cycle; `itn` cycles give `itn` indepe
 estimates of the collision integral, whose standard deviation the program reports; `inp` is the
 number of points in the integration over relative velocity. Their product is the number of
 trajectories per coordinate set, 400,000 in 2012. `inum` and `inor` govern the hard-sphere pass
-in helium alone: the nitrogen program does not call it, and reads and records the two values
-without using them.
+in helium alone: the nitrogen program does not call it, nor does the helium program under `2018-he`,
+and each then reads and records the two values without using them.
 
 ## The bounds
 

@@ -21,6 +21,7 @@ import dataclasses
 import difflib
 import json
 import subprocess
+import threading
 import zipfile
 from collections import Counter
 
@@ -254,6 +255,35 @@ def test_the_combining_run_refuses_a_chunk_it_cannot_take(pool, tmp_path):
     (d / CHUNK_MARKER).write_text("many\n", encoding="ascii")
     rc, out = _combine_again(r, pool)
     assert rc == 1 and out.last_line == "the file block-chunks does not hold a chunk size"
+
+
+@pytest.mark.parametrize("freed", [True, False])
+def test_a_chunk_file_that_cannot_be_named_is_tried_again_and_then_stops_the_worker(
+        pool, tmp_path, freed):
+    """A worker whose finished chunk file cannot take its name tries again, so that a file
+    another program holds for a moment costs seconds, and otherwise stops with status 1 and says
+    which file. A folder of that name stands for the hold."""
+    _, r = _pair(tmp_path, "philox", SMALL, 2, 30, pool.launcher)
+    assert r.ok, r.message
+    wd, name = r.job.worker_dir(1), "chunk-001-00002-000003.dat"
+    want = (r.job.run_dir / name).read_bytes()
+    for w in (1, 2):
+        (r.job.worker_dir(w) / name).unlink(missing_ok=True)
+    (r.job.run_dir / "claim-001-00002-000003").unlink()  # the one chunk left to claim
+    (wd / OUTPUT_NAME).unlink()
+    (wd / name).mkdir()
+    if freed:
+        threading.Timer(2.5, (wd / name).rmdir).start()
+    proc = subprocess.run(pool.launcher(r.job), cwd=wd, stdout=subprocess.DEVNULL,
+                          stdin=subprocess.DEVNULL, timeout=300)
+    out = OutFile.read(wd / OUTPUT_NAME)
+    if freed:
+        assert proc.returncode == 0, out.last_line
+        assert Chunk.read(wd / name).values == Chunk.read(r.job.run_dir / name).values
+        assert len((wd / name).read_bytes()) == len(want)
+    else:
+        assert proc.returncode == 1
+        assert out.last_line == f"cannot rename {name[:-4]}.tmp to {name}"
 
 
 @pytest.mark.parametrize("search", ["shared", "own"])

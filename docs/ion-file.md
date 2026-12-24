@@ -175,6 +175,11 @@ nitrogen program reads five fields on every atom of the first coordinate set in 
 nitrogen run needs a charge on every atom of the first conformer even in `equal` or `none` mode,
 and MOBCAL refuses the run, before the program starts, when one is missing.
 
+The table holds for the methods with an element table. Under the exp-6 methods, `2018-he` and
+`2018-n2`, `equal` puts Σq/N on every atom in helium as well, and a run in either gas needs a charge
+on every atom of every conformer in every mode, because each atom line of a nine-column `.mfj` holds
+one.
+
 ## Optional columns
 
 A file carries the columns it uses and no others. Each one present is declared in `columns`
@@ -230,7 +235,9 @@ and every real as the shortest decimal that reads back as the same double.
    ([The element tables](parameters.md)), so a run with another table, such as the 2000 helium
    table, which has no fluorine row, is a change of method and not an edit of the ion file. An
    element the table lacks is refused before the program starts, naming the element and the
-   table.
+   table. Under an exp-6 method the line is instead x, y, z, the mass, the charge, and the MMFF94
+   parameters α, N, A, and G, and no element is looked up ([MMFF94 types and
+   parameters](import.md#mmff94-types-and-parameters)).
 3. Each conformer after the first is preceded by the line `coordinate set k`, which the program
    reads and discards.
 
@@ -316,7 +323,9 @@ MOBCAL refuses a file, naming the field, when
   hexadecimal digits.
 
 Writing the `.mfj` refuses, in addition, an element the table of the run lacks and, for a
-nitrogen run, a first conformer without a charge on every atom. `ccs-ion import` never replaces
+nitrogen run, a first conformer without a charge on every atom. For a run under an exp-6 method it
+refuses an ion without the masses and the MMFF94 parameters or types of its atoms, and any conformer
+without a charge on every atom. `ccs-ion import` never replaces
 an existing ion file unless given `--force`. The window writes each import into `imported/` in
 the results folder, and replaces a file there only when the same source and the same choice of
 charges now give another ion.

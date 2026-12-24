@@ -164,12 +164,16 @@ def expand_inputs(patterns: list[str]) -> list[Path]:
 def _settings_default() -> str:
     """The run settings without options, for the group's description."""
     d = settings.DEFAULTS
-    two = methods.get("2000-he").overrides()
+
+    def own(key: str) -> str:
+        return f"under {key}, " + " and ".join(
+            f"{v:g} K" if k == "temperature" else f"{k} {v}"
+            for k, v in methods.get(key).overrides().items())
+
     return (f"temperature {d.temperature:g} K, "
             + ", ".join(f"{k} {getattr(d, k)}" for k in settings.COUNTS)
-            + "), or under 2000-he, "
-            + " and ".join(f"{v:g} K" if k == "temperature" else f"{k} {v}"
-                           for k, v in two.items()))
+            + "); " + "; ".join(own(k) for k in ("2000-he", "2018-he"))
+            + "; or " + own("2018-n2"))
 
 
 def _commands(prog: str, description: str):
@@ -312,7 +316,7 @@ def parser() -> argparse.ArgumentParser:
 
 def ion_parser() -> argparse.ArgumentParser:
     ap, command = _commands("ccs-ion", "Ion files, the ccs-ion format: write one from a "
-                            "structure, or the .mfj the 2012 program reads from one.")
+                            "structure, or the .mfj the programs read from one.")
 
     m = command("import", "Write an ion file from an ORCA output, a Gaussian output, or an "
                 ".xyz file, with the charges you name, or from a .mfj, with its own.")
@@ -347,7 +351,7 @@ def ion_parser() -> argparse.ArgumentParser:
                    help="The ion file to write. Default: ION_mmff94.ion.json beside the ion file.")
     t.add_argument("--force", action="store_true", help="Replace OUT.ion.json if it exists.")
 
-    x = command("export", "Write the .mfj the 2012 program reads from an ion file.")
+    x = command("export", "Write the .mfj the programs read from an ion file.")
     x.add_argument("ion", type=Path, metavar="ION.ion.json", help="The ion file.")
     x.add_argument("--gas", choices=(*fortran.GASES, "both"), default="both",
                    help="Whose element table gives each element its key; with both, each "

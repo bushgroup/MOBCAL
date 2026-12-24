@@ -16,7 +16,7 @@ the costliest chunk, and ``shared(W)`` the search divided among W
 processes, ``search * (1 / W + SEARCH_SERIAL) + SEARCH_FILES * W``: the steps of one velocity
 point run at once, the points one after another, and the files that carry them cost each
 process a tenth of a second for each process there is. Measured on the 433-atom protein ion
-in nitrogen (lab record, task 91; one workstation, quiet), the search of 331 s took 58, 41 and
+in nitrogen (lab record, task 91; one workstation, quiet), the search of 331 s took 59, 41 and
 44 to 46 s among 10, 20 and 40 processes, the walls fell from 3,371, 2,205 and 2,237 to 2,256 s
 to 2,729, 1,565 and 1,628 to 1,713 s, and this model is within -6 to +5 % of the five walls after.
 

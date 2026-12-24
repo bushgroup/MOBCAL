@@ -95,8 +95,8 @@ means differ by +0.017 Å² (projection approximation), +0.039 Å² (exact hard 
 Å² (trajectory method), at most 1.7 times their combined standard error, and the standard
 deviations over seeds agree to within 5 %: 0.16 Å² for the trajectory-method value under either
 generator, 0.3 % of the cross section. In nitrogen the trajectory-method means differ by −0.10
-Å², 0.8 times their combined standard error, and no trajectory failed energy conservation in any
-run under either generator. The two generators therefore give cross sections that are
+Å², 0.8 times their combined standard error. The nitrogen program does not check energy
+conservation, so there is no count of failed trajectories to compare there. The two generators therefore give cross sections that are
 interchangeable at the precision a single calculation has. Note that this comparison used one
 ion, choline, a 21-atom cation.
 

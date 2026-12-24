@@ -56,7 +56,11 @@ c     exclusive create of ../claim-<set>-<block>-<chunk>. At Philox
 c     the draw count is set to the first draw of a chunk won, 4 draws
 c     per trajectory; at RANLUX the stream is drawn through a chunk
 c     another worker has. The file of a chunk is written under .tmp
-c     and given its name when complete: a first record of the set,
+c     and given its name when complete, which is tried six times a
+c     second apart, since another program can hold a new file for a
+c     moment on Windows; a file that cannot be named stops the run
+c     with status 1, as the combining run would want it. The file is
+c     a first record of the set,
 c     the cycle, the point, the seed, the generator, the settings,
 c     the chunk size, the chunk's number, its first and last
 c     trajectory and the worker; a record of 1-cos(X) and sin(X)**2
@@ -126,6 +130,17 @@ c
       write(16) ifailc-ifbeg,im1-im0+1
       close(16)
       call rename(fntmp,fndat,ist)
+      do 25 itry=1,5
+      if(ist.eq.0) goto 28
+      call sleep(1)
+      call rename(fntmp,fndat,ist)
+   25 continue
+   28 if(ist.ne.0) then
+      write(8,701) fntmp(1:26),fndat(1:26)
+  701 format(1x,'cannot rename ',a,' to ',a)
+      close(8)
+      stop 1
+      endif
       jint=jint+1
    30 continue
       return

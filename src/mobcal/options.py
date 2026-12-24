@@ -104,8 +104,8 @@ SHARED = {
                "one, and each integer after it. With more than one, each cross section is the "
                "mean ± s.d. over them."),
     "temperature": Description(
-        "The buffer gas temperature in kelvin, 301 K in 2012 and 298 K in 2000. It sets the "
-        "velocity grid of the trajectory method and the conversion of each cross section "
+        "The buffer gas temperature in kelvin, 301 K in 2012 and 298 K in 2000 and 2018. It sets "
+        "the velocity grid of the trajectory method and the conversion of each cross section "
         "to a mobility."),
     "rng": Description(
         "The random number generator: Philox4x32-10, or RANLUX, the 2012 generator, which "

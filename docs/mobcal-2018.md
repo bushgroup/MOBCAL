@@ -6,7 +6,7 @@ methods `2018-he` and `2018-n2` are the calculations of their two programs, kept
 [bushgroup/MOBCAL-2018](https://github.com/bushgroup/MOBCAL-2018). Under them the shipped programs
 print every value that the programs of 2017 and 2018 print for choline, to the last digit:
 55.735 Å² in helium and 117.14 Å² in nitrogen at seed 1000. This page describes what the methods
-compute, what an ion must carry, how the cross sections compare with the published ones, and what
+compute, which masses and parameters they need for each atom, how the cross sections compare with the published ones, and what
 to report and cite.
 
 ## The methods
@@ -30,13 +30,13 @@ dipole term in both gases and, in nitrogen, the interaction of the partial charg
 quadrupole of the molecule.
 
 The two methods sample 10 and 20 times fewer trajectories than the 2012 methods, so the values of
-one ion at different seeds scatter more, with a standard deviation of about 1.1% in both gases for
+one ion at different seeds scatter more, with a standard deviation of about 1.1 % in both gases for
 choline. One coordinate set of choline takes about a minute in helium and 8 minutes in nitrogen as one
 process ([What a run costs](large-ions.md#what-a-run-costs)). To narrow a value, run several seeds and average them, or raise `imp`. The helium method
 reports the trajectory method alone, because the programs of 2017 and 2018 left out the projection
 approximation and the exact hard-sphere method.
 
-## What the ion must carry
+## The parameters each atom needs
 
 An exp-6 calculation needs the mass of every atom and its MMFF94 parameters α, N, A, and G. There
 are four ways to provide them ([MMFF94 types and
@@ -82,8 +82,8 @@ for each gas.
 
 | Method | Charges | Published values | Ions | Mean difference | Mean absolute difference | Largest |
 |---|---|---|---|---|---|---|
-| `2018-he` | Mulliken | [1], Table S9 | 8 | −0.7% | 1.1% | 2.9%, protonated amantadine |
-| `2018-n2` | CHELPG | [2], Tables S2 and S3 | 9 | +0.3% | 0.7% | 1.0%, tetramethylammonium |
+| `2018-he` | Mulliken | [1], Table S9 | 8 | −0.7 % | 1.1 % | 2.9 %, protonated amantadine |
+| `2018-n2` | CHELPG | [2], Tables S2 and S3 | 9 | +0.3 % | 0.7 % | 1.0 %, tetramethylammonium |
 
 These differences are similar to the scatter of one calculation between seeds. Note that the papers
 give no coordinates, charges, or seeds, and do not say whether a value is that of one conformer or
@@ -92,7 +92,7 @@ nitrogen, CHELPG charges stand in for the Merz-Kollman charges of the paper.
 
 The three seeds, 1000, 2000, and 3000, run high in nitrogen, where choline averages 117.11 Å² over
 them and 114.67 ± 0.38 Å² (standard error) over ten further seeds, so the calculated cross sections
-behind the `2018-n2` row lean high, by up to about 2%.
+behind the `2018-n2` row lean high, by up to about 2 %.
 
 ## State the charge scheme
 

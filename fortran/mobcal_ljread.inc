@@ -343,7 +343,10 @@ c     coordinates, mass and charge and leave alpha, N, A and G unread
 c     without a word. The line is read as text, nine numbers are read
 c     from the text, and the file is put back one record, so that the
 c     caller's read takes the same line and is the statement it would
-c     be without this routine. V starts at a value no input holds, so
+c     be without this routine. A line of more than nine fields, set
+c     apart by blanks, tabs or commas, is not that of an exp-6 input
+c     and is read as in 2012, its fields after the fifth unread, as
+c     mobcal.io.mfj has it. V starts at a value no input holds, so
 c     a line the list-directed read ends early on, at a slash or a
 c     null value, does not count as nine. At the end of the file the
 c     file is put back too, and the caller's read meets the end.
@@ -359,6 +362,18 @@ c
       read(line,*,iostat=ios) (v(i),i=1,9)
    10 backspace 9
       if(ios.ne.0) return
+      nf=0
+      ifld=0
+      do 25 i=1,1024
+      if(line(i:i).eq.' '.or.line(i:i).eq.','.or.
+     ?line(i:i).eq.char(9).or.line(i:i).eq.char(13)) then
+      ifld=0
+      else
+      if(ifld.eq.0) nf=nf+1
+      ifld=1
+      endif
+   25 continue
+      if(nf.ne.9) return
       do 30 i=1,9
       if(v(i).eq.-1.d300) return
    30 continue

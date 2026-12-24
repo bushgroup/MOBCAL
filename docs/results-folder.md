@@ -167,7 +167,7 @@ runs beside the earlier ones, and one results folder holds a study.
 | `method` | The method, as in the record. |
 | `temperature`, `imp`, `itn`, `inp`, `inum`, `inor` | The six run settings. |
 | `status` | `ok`, `failed`, or `stopped`. |
-| `PA`, `EHS`, `TM` | The cross sections in Å²: for an input of several coordinate sets, the mean over the sets, as the program reports it. A cell is empty where the program reports no value, as for `PA` and `EHS` in nitrogen and for a run that is not `ok`. |
+| `PA`, `EHS`, `TM` | The cross sections in Å²: for an input of several coordinate sets, the mean over the sets, as the program reports it. A cell is empty where the program reports no value, as for `PA` and `EHS` in nitrogen or under `2018-he`, and for a run that is not `ok`. |
 | `sets` | The number of coordinate sets of a run that is `ok`. |
 | `seconds` | The seconds the program took. |
 | `output` | The path of the output file. |

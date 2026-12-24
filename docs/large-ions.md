@@ -19,7 +19,7 @@ b_max, at which a trajectory still deflects the gas. It integrates one trajector
 with b² rising in steps of ro² (ro = 3.043 Å), until five in a row give 1 − cos χ under the
 cutoff of 5 × 10⁻⁴, and it refuses the ion with `ibst greater than 10000` if the walk passes
 10,000 steps, b = 304 Å. The 2012 program stopped at 500 steps, b = 68 Å. The refusal comes
-after the ion has been read, the projection and hard-sphere pass made, and the potential scanned,
+after the ion has been read, the projection and hard-sphere pass made in helium, and the potential scanned,
 so for a large ion it arrives minutes to hours into the run.
 
 b_max is largest at the slowest velocity point, and there it grows with the net charge of the
@@ -74,7 +74,7 @@ This is the 2012 convention, and both programs keep it.
 ## What a run costs
 
 A run spends its time in two parts. Before its first trajectory, the program reads the ion, makes
-the projection and hard-sphere pass in helium, and searches for b_max. The trajectory method then
+the projection and hard-sphere pass in helium (except under `2018-he`), and searches for b_max. The trajectory method then
 integrates `itn` × `inp` × `imp` trajectories for each coordinate set, 400,000 at the 2012
 settings. Both parts grow with the number of atoms. The table gives them as they were measured
 for the estimate, on one 36-core workstation with every core busy (Windows 11, MSYS2 gfortran
@@ -205,7 +205,7 @@ times faster. From 20 processes up the time was a floor that no number of proces
 A 433-atom protein ion (from PDB 2MLT, 4+) reached its floor in the same way in those measurements.
 In nitrogen it ran 12.2 times faster than as one process from 20 processes up (28,272 s, from one
 run, to 2,310 s). In helium it ran 7.1 times faster among 36 (741 s to 104 s), since there the part
-that every process repeats is 10 % of the run as one process. The gain of a run of whole blocks is
+that every process repeats is 5 % of the run as one process and is paid twice. The gain of a run of whole blocks is
 therefore set by the costliest block and the repeated part, as fractions of the run, and not by the
 number of processes.
 

@@ -359,7 +359,8 @@ import adds no element to either table.
 The exp-6 methods need no element row, so for them `--mmff94` checks instead that each element has an
 MMFF94 type. An ion with chlorine, bromine, or iodine, which neither element table holds, imports
 with `--mmff94` and runs under `2018-he` and `2018-n2` alone. The window makes this check by itself
-when an exp-6 method is chosen. The record of such an import names no element table.
+when an exp-6 method is chosen. The record of an ion with such an
+element has no `elements` block.
 
 ## What is refused
 
