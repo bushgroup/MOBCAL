@@ -246,11 +246,12 @@ def parser() -> argparse.ArgumentParser:
                    help="Leave out the runs the results folder already holds complete.")
     r.add_argument("--scratch", choices=SCRATCH_MODES, default=DEFAULT_SCRATCH,
                    help="What a divided run that succeeds keeps of the files its processes "
-                        "wrote. Delete removes the folder of each process, the claim files, and "
-                        "the block files, each for a whole block or a chunk of one, after "
+                        "wrote. Delete removes the folder of each process, the claim files, "
+                        "the block files, each for a whole block or a chunk of one, and the "
+                        "files of the search for b_max that the processes shared, after "
                         "writing what only those folders held into the record.json of the run. "
-                        "Zip does the same but packs the block files into "
-                        "blocks.zip, which unpacked into the run directory lets the program "
+                        "Zip does the same but packs the block files and those of the search "
+                        "into blocks.zip, which unpacked into the run directory lets the program "
                         "redo the combining step there. Keep leaves every file. A run that "
                         "fails or is stopped keeps every file whatever this says. delete, zip, "
                         "or keep. "
@@ -272,7 +273,8 @@ def parser() -> argparse.ArgumentParser:
     k.add_argument("paths", nargs="+", type=Path, metavar="DIR",
                    help="Run directories, or folders of them.")
     k.add_argument("--scratch", choices=("delete", "zip"), default="delete",
-                   help="Delete the block files, each for a whole block or a chunk of one, or "
+                   help="Delete the block files, each for a whole block or a chunk of one, and "
+                        "the files of the search for b_max that the processes shared, or "
                         "pack them into blocks.zip in each run directory. The folder of each "
                         "process and the claim files go either way. "
                         "Default: delete.")

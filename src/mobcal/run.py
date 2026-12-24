@@ -74,12 +74,13 @@ What a split run that succeeds leaves is ``Job.scratch``: ``delete`` (the defaul
 ``record.json`` with ``split``, what only the worker folders hold (``harvest_split``: each
 worker's times, blocks, chunks and exit status, the claim map, the ``energy not conserved``
 diagnostics and the Monte Carlo's ``trajectory lost`` lines the workers printed), and then removes
-the worker folders, the claim files and the block files (``clear_scratch``), adding to the record's
-``scratch`` what went; ``zip`` packs the block files into ``blocks.zip`` instead of deleting
-them, so that unpacked into the folder they let the combining run be repeated; ``keep`` leaves
-every file, for measurement. A failed, stopped or refused run keeps everything. The removal's
-time is outside ``Result.seconds``, and a file it cannot remove is logged and left, never a
-failure; ``mobcal.clean`` removes it later, and applies the same rule to runs written before.
+the worker folders, the claim files, the block files, the files of a shared b2max search and
+``block-chunks`` (``clear_scratch``), adding to the record's ``scratch`` what went; ``zip`` packs
+all but the first two into ``blocks.zip`` instead of deleting them, so that unpacked into the
+folder they let the combining run be repeated; ``keep`` leaves every file, for measurement. A
+failed, stopped or refused run keeps everything. The removal's time is outside
+``Result.seconds``, and a file it cannot remove is logged and left, never a failure;
+``mobcal.clean`` removes it later, and applies the same rule to runs written before.
 
 How many runs go at once by default is ``cores()``: the physical processor cores, psutil's
 count, not the logical processors that hyperthreading doubles (measured on a 40-core
@@ -193,9 +194,10 @@ CHUNK_STALE = "chunk-*"  # those and the .tmp a stopped worker leaves
 POLL_SECONDS = 0.25  # how often a split run counts its workers' block files
 SIGNALLED_GRACE = 5.0  # how long a run whose binary died of a signal waits for the batch's stop
 STOP_SIGNALS = tuple(getattr(signal, n) for n in ("SIGINT", "SIGTERM") if hasattr(signal, n))
-# What a successful split run does with its scratch (the worker folders, the claim files and the
-# block files in the run directory): ``delete`` removes all three; ``zip`` removes the first two
-# and packs the block files into BLOCKS_ZIP; ``keep`` leaves everything, for measurement.
+# What a successful split run does with its scratch (the worker folders and, in the run
+# directory, the claim files, the block files, the files of a shared b2max search and
+# CHUNK_MARKER): ``delete`` removes them all; ``zip`` removes the first two and packs the rest,
+# what the combining run reads, into BLOCKS_ZIP; ``keep`` leaves everything, for measurement.
 SCRATCH_MODES = ("delete", "zip", "keep")
 DEFAULT_SCRATCH = "delete"
 BLOCKS_ZIP = "blocks.zip"
@@ -1130,20 +1132,26 @@ def harvest_split(run_dir: Path, total: int, dealing: str, coordinate_sets: int,
 
 
 def scratch_files(run_dir: Path, total: int) -> dict[str, list[Path]]:
-    """A split run's scratch as it stands: its worker folders, claim files and the block files
-    in the run directory, the chunk files of a run that took its blocks in chunks among them."""
+    """A split run's scratch as it stands: its worker folders and, in the run directory, the
+    claim files, the block files (the chunk files of a run that took its blocks in chunks among
+    them), the files of a shared b2max search with their marker, and the chunk size's file."""
     return {"worker_folders": [wd for _, wd in _worker_dirs(run_dir, total)],
             "claim_files": sorted(run_dir.glob(CLAIM_GLOB)),
-            "block_files": sorted([*run_dir.glob(BLOCK_GLOB), *run_dir.glob(CHUNK_GLOB)])}
+            "block_files": sorted([*run_dir.glob(BLOCK_GLOB), *run_dir.glob(CHUNK_GLOB)]),
+            "search_files": sorted(run_dir.glob(SEARCH_GLOB)),
+            "chunk_marker": [p for p in [run_dir / CHUNK_MARKER] if p.is_file()]}
 
 
 def clear_scratch(run_dir: Path, total: int, mode: str) -> dict:
     """Remove a successful split run's scratch under ``mode`` (``delete`` or ``zip``) and say
     what went, for the record's ``scratch`` block: the mode, the count of each kind removed,
-    under ``zip`` the archive and how many blocks it holds, every path left (relative to the run
-    directory) and the seconds it took. A removal that fails, a file held open by a scanner or
-    an Explorer window on Windows, is logged and left, never an error: ``clean`` takes it
-    later."""
+    under ``zip`` the archive and how many block files it holds, every path left (relative to the
+    run directory) and the seconds it took. The archive takes what the combining run reads: the
+    block files, ``block-chunks``, without which it looks for no chunk files, and the steps of
+    the search, without which it makes the search again. An archive an earlier pass wrote without
+    ``block-chunks`` is given it under either mode, before the file goes. A removal that fails,
+    a file held open by a scanner or an Explorer window on Windows, is logged and left, never
+    an error: ``clean`` takes it later."""
     if mode not in ("delete", "zip"):
         raise ValueError(f"scratch mode must be delete or zip, not {mode!r}")
     t0 = time.perf_counter()
@@ -1175,33 +1183,38 @@ def clear_scratch(run_dir: Path, total: int, mode: str) -> dict:
                 removed["worker_folders"] += 1
 
     out = {"mode": mode}
-    blocks = found["block_files"]
+    blocks, marker = found["block_files"], found["chunk_marker"]
+    z = run_dir / BLOCKS_ZIP
+    if mode == "zip" and (blocks or z.is_file()):  # a .tmp is a step no process finished
+        pack = blocks + marker + [p for p in found["search_files"] if p.suffix != ".tmp"]
+    else:
+        pack = marker if z.is_file() else []
+    read = [(k, p) for k in ("block_files", "search_files", "chunk_marker") for p in found[k]]
     # A deletion on Windows waits mostly on the file system's filters (the virus scanner), so
     # files go from a pool of threads: 20,000 block files in 4 s against 12 s one at a time
     # (lab record, task 53).
     with ThreadPoolExecutor(max_workers=UNLINK_THREADS) as pool:
         jobs = [pool.submit(gone, p, "claim_files") for p in found["claim_files"]]
         jobs += [pool.submit(folder, wd) for wd in found["worker_folders"]]
-        if mode == "zip" and blocks:
-            z = run_dir / BLOCKS_ZIP
+        if pack:
             try:
                 with zipfile.ZipFile(z, "a", zipfile.ZIP_DEFLATED) as zf:
                     have = set(zf.namelist())
-                    for p in blocks:
+                    for p in pack:
                         if p.name not in have:
                             zf.write(p, p.name)
-                    n = len(zf.namelist())
+                    n = sum(Path(x).match(g) for x in zf.namelist()
+                            for g in (BLOCK_GLOB, CHUNK_GLOB))
                 out |= {"zip": BLOCKS_ZIP, "zipped": n}
-            except OSError as e:
-                log.warning("%s: could not write %s, block files kept: %s", run_dir.name,
+            except (OSError, zipfile.BadZipFile) as e:
+                log.warning("%s: could not write %s, its files kept: %s", run_dir.name,
                             z.name, e)
-                blocks = []
-                left.append(z.name)
-        jobs += [pool.submit(gone, p, "block_files") for p in blocks]
+                left += [z.name, *(p.name for p in pack)]  # what it was to hold stays
+                held = set(pack)
+                read = [(k, p) for k, p in read if p not in held]
+        jobs += [pool.submit(gone, p, k) for k, p in read]
         for j in jobs:
             j.result()
-    if not blocks:  # the archive could not be written: every block file stays
-        left += [p.name for p in found["block_files"]]
     return out | {"removed": removed, "left": sorted(left),
                   "seconds": round(time.perf_counter() - t0, 2)}
 

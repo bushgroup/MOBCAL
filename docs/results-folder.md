@@ -56,17 +56,13 @@ wrote it. The directory of a run as one process is a complete record of the run:
 started again in that directory repeats the calculation.
 
 A divided run that succeeds leaves the same eight files, with the `mobcal.in` of its combining run.
-What its processes wrote besides, block files or, for a run that took its blocks in chunks, chunk
-files among them, is removed, packed into `blocks.zip`, or kept, as `--scratch` says ([Divided
-runs](large-ions.md#divided-runs)). There are two exceptions. A run in chunks also leaves
-`block-chunks`, the file of one number that gives its processes the trajectories per chunk. The
-other is the search for the largest impact parameter. When the processes shared it, the run
-directory also holds the file `b2max-shared`, which tells them to, and one file of 96 bytes of data
-for each trajectory of the search, `b2max-*.dat`: some 1,600 to 3,500 files for a 433-atom protein
-ion in nitrogen. All of these stay whatever `--scratch` says, and `mobcal clean` leaves them too.
-Once the run is complete nothing reads them, so they can be deleted, and running the calculation
-again in that directory clears them first. Only a repeat of the combining run from the chunk files
-in `blocks.zip` needs `block-chunks`.
+The other files of the division are removed, packed into `blocks.zip`, or kept, as `--scratch` says
+([Divided runs](large-ions.md#divided-runs)). They are the folder of each process, the claim files,
+and the block files or, for a run that took its blocks in chunks, the chunk files and
+`block-chunks`, the file of one number that gives the processes the trajectories per chunk. When
+the processes shared the search for the largest impact parameter, they are also the file
+`b2max-shared`, which tells them to, and one file of 96 bytes of data for each trajectory of the
+search, `b2max-*.dat`: some 1,600 to 3,500 files for a 433-atom protein ion in nitrogen.
 
 ## The record of a run
 
@@ -112,10 +108,12 @@ output of a divided run](large-ions.md#the-output-of-a-divided-run)).
 
 Every divided run has `scratch`, which names what the run kept of the files of its processes:
 `delete`, `zip`, or `keep`, and always `keep` for a run that failed or was stopped. Once the files
-are removed, the block also says how many folders, claim files, and block files went, chunk files
-counted among the block files, which files could not be removed, and the seconds the removal took.
-`mobcal clean` appends to a list, `cleaned`, what each of its passes removed ([`mobcal
-clean`](command-line.md#mobcal-clean)).
+are removed, the block also says how many of each kind went, which files could not be removed, and
+the seconds the removal took. The kinds are the folders of the processes (`worker_folders`), the
+claim files (`claim_files`), the block files, with chunk files counted among them (`block_files`),
+the files of the shared search with `b2max-shared` (`search_files`), and `block-chunks`
+(`chunk_marker`). `mobcal clean` appends to a list, `cleaned`, what each of its passes removed
+([`mobcal clean`](command-line.md#mobcal-clean)).
 
 ## A run that fails
 

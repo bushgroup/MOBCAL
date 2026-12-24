@@ -98,7 +98,8 @@ def test_a_split_run_reproduces_the_serial_output(pool, W):
         assert r.job.scratch == "zip"
         assert not any(d.glob("w0*")) and not any(d.glob("block-*.dat"))
         assert rec["scratch"]["removed"] == {"worker_folders": W, "claim_files": 0,
-                                             "block_files": BLOCKS_PER_SET}
+                                             "block_files": BLOCKS_PER_SET,
+                                             "search_files": 0, "chunk_marker": 0}
         assert rec["scratch"]["left"] == [] and rec["scratch"]["zipped"] == BLOCKS_PER_SET
         with zipfile.ZipFile(d / "blocks.zip") as z:
             z.extractall(d)

@@ -170,13 +170,13 @@ process that owed or claimed it and gives the last line of its output, and the c
 starts. A run that fails or is stopped keeps every file its processes wrote. A run that succeeds
 writes into its `record.json` what only the folders of its processes held ([The record of a
 run](results-folder.md#the-record-of-a-run)) and then removes those folders, the claim files of the
-claimed dealing, and the block or chunk files, which leaves the eight files of a run as one
-process, the file `block-chunks` when the run took its blocks in chunks, and, when its processes
-shared the search for b_max (below), the small files of that search. With `--scratch zip` the block
-or chunk files are packed into `blocks.zip` instead, and unpacked into the run directory they let
-the program repeat the combining run there; with `--scratch keep` every file stays. `mobcal clean`
-removes the same files from the divided runs already in a folder, and it lists what it would remove
-until it is given `--apply` ([`mobcal clean`](command-line.md#mobcal-clean)).
+claimed dealing, the block or chunk files, the file `block-chunks`, and the small files of the
+search for b_max that its processes shared (below), which leaves the eight files of a run as one
+process. With `--scratch zip` the block or chunk files, `block-chunks`, and the files of the search
+are packed into `blocks.zip` instead, and unpacked into the run directory they let the program
+repeat the combining run there; with `--scratch keep` every file stays. `mobcal clean` removes the
+same files from the divided runs already in a folder, and it lists what it would remove until it is
+given `--apply` ([`mobcal clean`](command-line.md#mobcal-clean)).
 
 Every process repeats the part of the calculation that precedes its first trajectory, and the
 combining run repeats it once more, except for the search for b_max where that search is long.
@@ -188,8 +188,8 @@ for an ion of more than a few hundred atoms, or of more than about a hundred und
 a smaller ion the files would take longer than the search, so each process makes its own. The
 result is that of the run as one process either way, and each process prints the search as that
 run does. `record.json` says which was done ([The record of a
-run](results-folder.md#the-record-of-a-run)). The files of the search stay in the run directory,
-and the package removes them when it runs the same calculation there again.
+run](results-folder.md#the-record-of-a-run)). The files of the search go with the block files once
+the run succeeds.
 
 A divided run therefore falls short of its number of processes by the part that is repeated, and a
 run of whole blocks cannot finish before its costliest block of trajectories. To measure this

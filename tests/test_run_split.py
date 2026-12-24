@@ -248,15 +248,17 @@ def test_a_chunked_runs_scratch_goes_with_the_blocks(tmp_path):
         assert r.ok, r.message
         d = job.run_dir
         assert not list(d.glob("chunk-*")) and not list(d.glob("claim-*"))
-        assert not list(d.glob("w0*")) and (d / CHUNK_MARKER).is_file()
+        assert not list(d.glob("w0*")) and not (d / CHUNK_MARKER).exists()
         rec = json.loads((d / "record.json").read_text(encoding="utf-8"))
         assert rec["scratch"]["removed"] == {"worker_folders": 2, "claim_files": 20,
-                                             "block_files": 20}
+                                             "block_files": 20, "search_files": 0,
+                                             "chunk_marker": 1}
         assert rec["split"]["chunk"] == {"size": 50, "per_block": 2}
         assert len(rec["split"]["claims"][0].split()) == 20
         if mode == "zip":
             with zipfile.ZipFile(d / "blocks.zip") as z:
-                assert sorted(z.namelist()) == all_chunk_names(1, 10, 100, 50)
+                assert sorted(z.namelist()) == [CHUNK_MARKER,
+                                                *all_chunk_names(1, 10, 100, 50)]
 
 
 def test_a_claimed_chunk_a_worker_never_writes_fails_the_run(tmp_path):

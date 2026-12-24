@@ -5,6 +5,7 @@ that fails, the runs that keep everything, and ``mobcal clean`` on folders alrea
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import time
 import zipfile
@@ -13,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from mobcal import clean, cli, methods, run
-from mobcal.io.block import BLOCKS_PER_SET, CHUNK_MARKER, block_name
+from mobcal.io.block import BLOCKS_PER_SET, CHUNK_MARKER, all_chunk_names, block_name
 from mobcal.run import Job, Stop, run_one
 from mobcal.settings import DEFAULTS
 from test_run import CHOLINE, launcher, write_input
@@ -42,7 +43,8 @@ def test_delete_leaves_the_inputs_the_output_and_the_record(tmp_path, dealing):
     s = rec["scratch"]
     assert s["mode"] == "delete" and s["left"] == [] and "zip" not in s
     assert s["removed"] == {"worker_folders": 3, "claim_files": BLOCKS_PER_SET if dealing ==
-                            "claimed" else 0, "block_files": BLOCKS_PER_SET}
+                            "claimed" else 0, "block_files": BLOCKS_PER_SET,
+                            "search_files": 0, "chunk_marker": 0}
     h = rec["split"]
     assert [e["worker"] for e in h["workers"]] == [1, 2, 3]
     assert sum(e["blocks"] for e in h["workers"]) == BLOCKS_PER_SET
@@ -95,6 +97,59 @@ def test_keep_leaves_everything_and_copies_the_blocks(tmp_path):
     assert rec["scratch"] == {"mode": "keep"} and "split" in rec
 
 
+SMALL = DEFAULTS.replace(itn=2, inp=5, imp=100)  # 10 blocks of 100 trajectories
+SERIAL = {"mobcal.in", "mobcal.out", "stdout.log", "parameters.tab", "settings.tab",
+          "record.json"}  # what a run as one process leaves, its input and result file aside
+STEPS = [f"b2max-001-001-u{n}.dat" for n in range(1, 6)]  # the stand-in's shared search
+
+
+@pytest.mark.parametrize("chunk", [0, 25])
+@pytest.mark.parametrize("search", ["shared", "own"])
+@pytest.mark.parametrize("scratch", ["delete", "zip", "keep"])
+def test_the_shared_search_and_the_chunk_size_go_with_the_blocks(tmp_path, scratch, search,
+                                                                 chunk):
+    job = Job(write_input(tmp_path / "x.mfj", "ok"), "he", 7, tmp_path, split=2, settings=SMALL,
+              scratch=scratch, search=search, chunk=chunk)
+    r = run_one(job, launcher)
+    assert r.ok, r.message
+    d, rec = job.run_dir, _record(job)
+    small = {*STEPS, run.SEARCH_MARKER} if search == "shared" else set()
+    small |= {CHUNK_MARKER} if chunk else set()
+    blocks = set(all_chunk_names(1, 10, 100, chunk) if chunk else
+                 [block_name(1, k) for k in range(1, 11)])
+    assert rec["split"]["search"] == search
+    assert rec["split"]["chunk"] == ({"size": 25, "per_block": 4} if chunk else None)
+    if scratch == "keep":
+        assert small | blocks <= _left(job)
+        assert {p.name for p in d.glob("b2max-*")} | {
+            p.name for p in d.glob("block-chunks")} == small
+        return
+    serial = SERIAL | {"x.mfj", job.result_path.name}
+    assert _left(job) == serial | ({run.BLOCKS_ZIP} if scratch == "zip" else set())
+    s = rec["scratch"]
+    assert s["left"] == [] and s["removed"] == {
+        "worker_folders": 2, "claim_files": len(blocks), "block_files": len(blocks),
+        "search_files": 6 if search == "shared" else 0, "chunk_marker": 1 if chunk else 0}
+    if scratch == "zip":
+        with zipfile.ZipFile(d / run.BLOCKS_ZIP) as z:
+            assert set(z.namelist()) == blocks | small
+        assert s["zipped"] == len(blocks)  # the blocks alone
+
+
+def test_an_archive_that_cannot_be_written_keeps_what_it_was_to_hold(tmp_path, monkeypatch):
+    def refuse(*a, **kw):
+        raise PermissionError(13, "held open by another process")
+
+    monkeypatch.setattr(run.zipfile, "ZipFile", refuse)
+    job = Job(write_input(tmp_path / "x.mfj", "ok"), "he", 7, tmp_path, split=2, settings=SMALL,
+              scratch="zip", search="shared", chunk=50)
+    assert run_one(job, launcher).ok
+    s = _record(job)["scratch"]
+    held = {*STEPS, run.SEARCH_MARKER, CHUNK_MARKER, *all_chunk_names(1, 10, 100, 50)}
+    assert set(s["left"]) == held | {run.BLOCKS_ZIP} and "zip" not in s
+    assert held <= _left(job) and not any(job.run_dir.glob("claim-*"))
+
+
 def test_a_file_that_cannot_be_deleted_is_logged_and_left(tmp_path, monkeypatch, caplog):
     job = Job(write_input(tmp_path / "x.mfj", "ok"), "he", 7, tmp_path, split=2)
     held = job.run_dir / "claim-001-00001"
@@ -120,9 +175,11 @@ def test_a_file_that_cannot_be_deleted_is_logged_and_left(tmp_path, monkeypatch,
 
 
 def test_failed_and_stopped_runs_keep_everything(tmp_path):
-    lazy = Job(write_input(tmp_path / "lazy.mfj", "lazy"), "he", 1, tmp_path, split=2)
+    lazy = Job(write_input(tmp_path / "lazy.mfj", "lazy"), "he", 1, tmp_path, split=2,
+               settings=SMALL, search="shared", chunk=50)
     r = run_one(lazy, launcher)
     assert not r.ok
+    assert {*STEPS, run.SEARCH_MARKER, CHUNK_MARKER} <= _left(lazy)
     assert all(lazy.worker_dir(w).is_dir() for w in (1, 2)) and any(lazy.run_dir.glob("claim-*"))
     rec = _record(lazy)
     assert rec["scratch"] == {"mode": "keep"} and "split" not in rec
@@ -210,10 +267,11 @@ def test_clean_a_run_that_took_its_blocks_in_chunks(tmp_path, capsys):
     assert cli.main(["clean", str(d), "--apply"]) == 0
     assert {p.name for p in d.iterdir()} == {"a.mfj", "mobcal.in", "mobcal.out", "stdout.log",
                                             "parameters.tab", "settings.tab", "record.json",
-                                            CHUNK_MARKER, job.result_path.name}
+                                            job.result_path.name}
     rec = _record(job)
     assert rec["cleaned"][0]["removed"] == {"worker_folders": 3, "claim_files": 40,
-                                            "block_files": 40}
+                                            "block_files": 40, "search_files": 0,
+                                            "chunk_marker": 1}
     h = rec["split"]  # the harvest is the one a run makes of itself
     assert h["chunk"] == {"size": 25, "per_block": 4} and h["claims"] == [" ".join(claims)]
     assert [e["chunks"] for e in h["workers"]] == [claims.count(w) for w in "123"]
@@ -244,3 +302,50 @@ def test_clean_zip_on_a_run_directory(tmp_path):
     assert entry["zipped"] == BLOCKS_PER_SET and entry["left"] == []
     assert (job.run_dir / run.BLOCKS_ZIP).is_file() and not any(job.run_dir.glob("block-*"))
     assert _record(job)["split"]["claims"] is None
+
+
+@pytest.mark.parametrize("first", ["delete", "zip"])
+@pytest.mark.parametrize("mode", ["delete", "zip"])
+def test_clean_takes_the_markers_an_earlier_version_left(tmp_path, capsys, first, mode):
+    """A run whose own removal knew worker folders, claims and blocks only."""
+    job = Job(write_input(tmp_path / "a.mfj", "ok"), "he", 3, tmp_path / "study", split=2,
+              settings=SMALL, scratch="keep", search="shared", chunk=25)
+    assert run_one(job, launcher).ok
+    d, names = job.run_dir, all_chunk_names(1, 10, 100, 25)
+    if first == "zip":
+        with zipfile.ZipFile(d / run.BLOCKS_ZIP, "w") as z:
+            for n in names:
+                z.write(d / n, n)
+    for p in [*d.glob("claim-*"), *d.glob("chunk-*")]:
+        p.unlink()
+    for w in (1, 2):
+        shutil.rmtree(job.worker_dir(w))
+    rec0 = _record(job)
+
+    assert cli.main(["clean", str(d)]) == 0
+    assert ("0 worker folders, 0 claim files, 0 chunk files, 6 search files (7 files, "
+            in capsys.readouterr().out)
+    assert cli.main(["clean", str(d), "--scratch", mode, "--apply"]) == 0
+    rec = _record(job)
+    assert {k: rec[k] for k in rec0} == rec0
+    (entry,) = rec["cleaned"]
+    assert entry["left"] == [] and entry["removed"] == {
+        "worker_folders": 0, "claim_files": 0, "block_files": 0, "search_files": 6,
+        "chunk_marker": 1}
+    kept = {run.BLOCKS_ZIP} if first == "zip" else set()  # no archive of a search alone
+    assert _left(job) == SERIAL | {"a.mfj", job.result_path.name} | kept
+    if first == "zip":  # which could not be combined again without the size
+        with zipfile.ZipFile(d / run.BLOCKS_ZIP) as z:
+            assert set(z.namelist()) == {*names, CHUNK_MARKER} | (
+                {*STEPS, run.SEARCH_MARKER} if mode == "zip" else set())
+        assert entry["zipped"] == 40
+    assert clean.plan([d]) == []
+
+
+def test_clean_harvests_whether_the_search_was_shared(tmp_path):
+    for name, search in (("a", "shared"), ("b", "own")):
+        job = _old(tmp_path, name, split=2, settings=SMALL, search=search)
+        (c,) = clean.plan([job.run_dir])
+        clean.apply(c)
+        assert _record(job)["split"]["search"] == search
+        assert not any(job.run_dir.glob("b2max-*"))

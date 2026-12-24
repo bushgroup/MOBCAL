@@ -72,7 +72,7 @@ usage: mobcal run [-h] [--method KEY|PATH] [--seeds N[,N...]] [--rng {philox,ran
 - `--parameters PATH|NAME`: The element table, which gives each atom of the ion its mass and its Lennard-Jones and hard-sphere parameters in the gas: a table the package ships, or a TOML file written for one gas. The table 2018 holds instead the constants of the exp-6 potential, under which the mass and the MMFF94 parameters of each atom come from the input. A path to a table for the gas of the method, or a shipped table by name: 2012 (He, N2), 2000 (He), 2018 (He, N2). Default: that of the method, 2012 under 2012-philox-he.
 - `--out DIR`: The results folder of a study: each batch adds its run directories here, and summary.csv and summary.json are rewritten to cover every run it holds. Default: runs/.
 - `--skip-done`: Leave out the runs the results folder already holds complete.
-- `--scratch {delete,zip,keep}`: What a divided run that succeeds keeps of the files its processes wrote. Delete removes the folder of each process, the claim files, and the block files, each for a whole block or a chunk of one, after writing what only those folders held into the record.json of the run. Zip does the same but packs the block files into blocks.zip, which unpacked into the run directory lets the program redo the combining step there. Keep leaves every file. A run that fails or is stopped keeps every file whatever this says. delete, zip, or keep. Default: delete.
+- `--scratch {delete,zip,keep}`: What a divided run that succeeds keeps of the files its processes wrote. Delete removes the folder of each process, the claim files, the block files, each for a whole block or a chunk of one, and the files of the search for b_max that the processes shared, after writing what only those folders held into the record.json of the run. Zip does the same but packs the block files and those of the search into blocks.zip, which unpacked into the run directory lets the program redo the combining step there. Keep leaves every file. A run that fails or is stopped keeps every file whatever this says. delete, zip, or keep. Default: delete.
 - `--result-ion {embed,reference}`: Whether the result file of each run, NAME.result.json, carries the geometries and charges of the ion or names the ion file by its name and SHA-256 alone, to keep result files small when the geometries are kept elsewhere. The method is in every result file either way. embed, which carries the ion, or reference. Default: embed.
 
 ### Run settings
@@ -95,7 +95,7 @@ usage: mobcal clean [-h] [--scratch {delete,zip}] [--apply] DIR [DIR ...]
 ```
 
 - `DIR`: Run directories, or folders of them.
-- `--scratch {delete,zip}`: Delete the block files, each for a whole block or a chunk of one, or pack them into blocks.zip in each run directory. The folder of each process and the claim files go either way. Default: delete.
+- `--scratch {delete,zip}`: Delete the block files, each for a whole block or a chunk of one, and the files of the search for b_max that the processes shared, or pack them into blocks.zip in each run directory. The folder of each process and the claim files go either way. Default: delete.
 - `--apply`: Remove the files. Without it, the command lists what it would remove and removes nothing.
 
 ## mobcal gui

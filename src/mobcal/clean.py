@@ -1,12 +1,14 @@
 """``mobcal clean``: a finished split run's scratch removed after the run, for folders on disk.
 
 A split run (``mobcal.run``, ``Job.split``) leaves, besides its inputs, its output and
-``record.json``, three kinds of scratch: a folder per worker (``w01`` to ``wW``), a claim file
-per block under the claimed dealing, and a copy in the run directory of every block file the
-combining run read; where the workers took the blocks in chunks, a claim file and a file per
-chunk instead. A run of this version removes them itself once its combining run succeeds
-(``Job.scratch``); this module does the same for runs already on disk, written before it did,
-run under ``keep``, or whose own removal left a file Windows held open.
+``record.json``, its scratch: a folder per worker (``w01`` to ``wW``), a claim file per block
+under the claimed dealing, and a copy in the run directory of every block file the combining
+run read; where the workers took the blocks in chunks, a claim file and a file per chunk
+instead, and ``block-chunks``, the size; and where the processes shared the b2max search, its
+steps and marker, ``b2max-*``. A run of this version removes them itself once its combining
+run succeeds (``Job.scratch``); this module does the same for runs already on disk, written
+before it did (the last two kinds stayed behind for a time), run under ``keep``, or whose own
+removal left a file Windows held open.
 
 It acts only on a run directory whose ``record.json`` says ``ok`` and names a split. A run in
 flight has no record (the driver removes it before starting), and a failed, stopped or serial
@@ -34,6 +36,7 @@ from pathlib import Path
 from mobcal.io.block import CHUNK_MARKER, block_of_claim, chunk_of_claim, chunk_size
 from mobcal.run import (
     RECORD_JSON,
+    SEARCH_MARKER,
     clear_scratch,
     dump_record,
     harvest_split,
@@ -53,6 +56,7 @@ class Cleanup:
     worker_folders: int
     claim_files: int
     block_files: int  # or chunk files, in a run that took its blocks in chunks
+    search_files: int  # the steps of a shared b2max search, and its marker
     files: int  # every file that would go, the worker folders' contents counted
     bytes: int
 
@@ -62,12 +66,14 @@ class Cleanup:
 
     @property
     def chunked(self) -> bool:
-        return (self.run_dir / CHUNK_MARKER).is_file()
+        return (bool((self.record.get("split") or {}).get("chunk"))
+                or (self.run_dir / CHUNK_MARKER).is_file())
 
     def __str__(self) -> str:
         return (f"{self.run_dir.name}: {self.worker_folders} worker folders, "
                 f"{self.claim_files} claim files, {self.block_files} "
-                f"{'chunk' if self.chunked else 'block'} files "
+                f"{'chunk' if self.chunked else 'block'} files, "
+                f"{self.search_files} search files "
                 f"({self.files} files, {self.bytes:,} bytes)")
 
 
@@ -110,7 +116,7 @@ def _size(paths: Iterable[Path]) -> tuple[int, int]:
 
 def plan(paths: Iterable[Path]) -> list[Cleanup]:
     """Every run directory under ``paths`` with scratch to remove: an ``ok`` split run holding
-    a worker folder, a claim file, or a block or chunk file. A run with none is left out."""
+    any of ``mobcal.run.scratch_files``. A run with none is left out."""
     out = []
     for d in run_dirs(paths):
         doc = _read(d)
@@ -122,7 +128,7 @@ def plan(paths: Iterable[Path]) -> list[Cleanup]:
             continue
         files, size = _size(p for v in found.values() for p in v)
         out.append(Cleanup(d, doc, n["worker_folders"], n["claim_files"], n["block_files"],
-                           files, size))
+                           n["search_files"], files, size))
     return out
 
 
@@ -159,6 +165,7 @@ def apply(c: Cleanup, mode: str = "delete") -> dict:
             int(st.get("itn", 10)) * int(st.get("inp", 40)),
             dt.datetime.fromisoformat(doc["started"]), _owners(d, total),
             chunks=chunks)
+        doc["split"]["search"] = "shared" if (d / SEARCH_MARKER).is_file() else "own"
         dump_record(doc, d / RECORD_JSON)  # the harvest is on disk before anything is removed
     entry = {"date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
              **clear_scratch(d, total, mode)}

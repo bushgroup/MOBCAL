@@ -21,6 +21,7 @@ import dataclasses
 import difflib
 import json
 import subprocess
+import zipfile
 from collections import Counter
 
 import pytest
@@ -36,7 +37,7 @@ from mobcal.io.block import (
     chunks_per_block,
 )
 from mobcal.io.outfile import OutFile
-from mobcal.run import OUTPUT_NAME, Job, run_many, run_one
+from mobcal.run import BLOCKS_ZIP, OUTPUT_NAME, Job, run_many, run_one
 from mobcal.settings import DEFAULTS
 from test_split import diagnostics, failed_count, shared
 
@@ -253,6 +254,27 @@ def test_the_combining_run_refuses_a_chunk_it_cannot_take(pool, tmp_path):
     (d / CHUNK_MARKER).write_text("many\n", encoding="ascii")
     rc, out = _combine_again(r, pool)
     assert rc == 1 and out.last_line == "the file block-chunks does not hold a chunk size"
+
+
+@pytest.mark.parametrize("search", ["shared", "own"])
+def test_the_archive_of_a_chunked_run_lets_it_be_combined_again(pool, tmp_path, search):
+    # blocks.zip holds the size with the chunks, and the search where the processes shared it
+    job = Job(gate.CHOLINE, "he", 5013489, tmp_path, settings=SMALL, split=4, scratch="zip",
+              chunk=30, search=search)
+    r = run_one(job, pool.launcher)
+    assert r.ok, r.message
+    d = job.run_dir
+    left = {p.name for p in d.iterdir()}
+    assert not any(n.startswith(("w0", "claim-", "chunk-", "block-", "b2max-")) for n in left)
+    with zipfile.ZipFile(d / BLOCKS_ZIP) as z:
+        z.extractall(d)
+    assert (d / CHUNK_MARKER).is_file()
+    steps = {p.name for p in d.glob("b2max-*")}
+    assert bool(steps) == (search == "shared")
+    first = r.output.read_bytes()
+    rc, out = _combine_again(r, pool)
+    assert rc == 0 and out.ok and r.output.read_bytes() == first
+    assert {p.name for p in d.glob("b2max-*")} == steps  # read, none made again
 
 
 def test_a_trajectory_marked_to_repeat_takes_the_values_of_the_one_before(pool, tmp_path):

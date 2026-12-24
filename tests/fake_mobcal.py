@@ -46,7 +46,9 @@ and prints the program's ``blocks claimed as reached`` line. Where the run direc
 ``block-chunks`` a claiming worker claims and writes each block's chunks of that many
 trajectories in place of the block, the combining run wants every chunk file of a block that
 has no block file, both print the program's ``chunks of`` line, and ``lazy``, ``short K`` and
-``greedy`` are of chunks.
+``greedy`` are of chunks. Where it holds ``b2max-shared`` every process leaves there the steps
+of the shared search that no other has written, ``STEPS`` of them per coordinate set, under the
+program's names and at its size, with no search in them.
 
 The output mimics the real file's shape where the driver reads it (the SUMMARY labels, the
 ``a30`` padding of the echoed input name, the ``E`` exponents, the multi-set tables) and is a
@@ -83,6 +85,24 @@ def claim(name: str, me: int) -> bool:
     with os.fdopen(fd, "w") as f:
         f.write(f"{me:5d}\n")
     return True
+
+
+SEARCH_MARKER = "b2max-shared"
+STEPS = 5
+
+
+def share_search(shared: Path, sets: int) -> None:
+    """Leave in ``shared`` the search's step files that are not there yet."""
+    for s in range(1, sets + 1):
+        for n in range(1, STEPS + 1):
+            p = shared / f"b2max-{s:03d}-001-u{n}.dat"
+            if not p.is_file():
+                mine = p.with_suffix(f".{os.getpid()}.tmp")
+                mine.write_bytes(bytes(104))
+                try:
+                    os.replace(mine, p)
+                except PermissionError:  # another process is putting the same step there
+                    mine.unlink()
 
 
 def main() -> int:
@@ -168,6 +188,8 @@ def main() -> int:
     sets = int(arg) if mode == "sets" else 1
     if split is not None:
         total, me = split
+        if (Path(".." if me else ".") / SEARCH_MARKER).is_file():
+            share_search(Path(".." if me else "."), sets)
         done = read_blocks = empty = 0
         claims = 0
         marker = Path(".." if me else ".") / CHUNK_MARKER
