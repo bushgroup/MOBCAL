@@ -38,6 +38,11 @@ in chunks (``chunk_size``): of the size that keeps the costliest chunk within ``
 of that share, at most ``CHUNKS_MAX`` to a block. Its floor is then the costliest chunk
 (``chunk_part``), which holds the wall only past ``CHUNKS_MAX`` times as many processes. Whole
 blocks remain where the costliest is within the share, and under the static dealing.
+Measured on that protein ion in nitrogen (lab record, task 93; the same workstation, quiet, one
+run of each): 1,561 s in whole blocks and 1,380 s in chunks of 446 trajectories among 20
+processes, 1,681 and 796 s (chunks of 223) among 40, and 816 s (chunks of 248) among 36, where
+this model gives 1,451, 742 and 820 s in chunks, +5, -7 and +0.4 % of the walls. Among 40, four
+of the workstation's 36 cores hold two processes each, which the model leaves out.
 
 ``COSTS`` holds the measured points per gas: atoms, the prologue per set at the 2012 ``inum``,
 and seconds per trajectory, on one workstation (Windows 11, 2 x 18 cores, 72 threads, MSYS2

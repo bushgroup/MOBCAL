@@ -221,6 +221,14 @@ repeated part, by the even share of the trajectories, and by the costliest chunk
 smaller than a twentieth of the costliest block. At those 2 cycles in nitrogen, the package divides
 the protein ion above into whole blocks among 10 processes and into chunks among 20 or 40.
 
+To measure the gain, that ion was run at those settings in whole blocks and in chunks, one run of
+each (the same workstation, December 2026, with the search shared in every run; lab record, task
+93). Among 20 processes the run took 1,561 s in whole blocks and 1,380 s in chunks of 446
+trajectories. Among 40 it took 1,681 s in whole blocks and 796 s in chunks of 223, and among 36,
+i.e., one process to a core, it took 816 s in chunks of 248. The five runs gave the same output.
+In whole blocks the costliest block took 1,518 s among 20 processes and 1,634 s among 40, whereas
+the even share of the trajectories among 40 processes is about 780 s.
+
 ### Dividing a run by hand
 
 `mobcal run --split` and the window do everything described here. To divide a run without them,
