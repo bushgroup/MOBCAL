@@ -214,10 +214,11 @@ and **Open output**, or a double-click on the row, opens its `mobcal.out`.
 
 **Copy methods text** puts a paragraph on the clipboard that describes the completed runs of the
 batch from their records: the program and version, the method, gas, element table, temperature,
-trajectory counts, generator, and seeds, with the papers to cite. When every run is of an ion file
-that carries its import record, the paragraph also names the partial charges: the scheme, and the
-program, version, and keywords or route of the calculation they came from. `mobcal methods-text
-FOLDER` prints the same paragraph for any runs, from their run directories or their result files.
+trajectory counts, generator, and seeds. Its references are the preprint of MOBCAL 2 and the papers
+of the model and the generator used. When every run is of an ion file that carries its import
+record, the paragraph also names the partial charges: the scheme, and the program, version, and
+keywords or route of the calculation they came from. `mobcal methods-text FOLDER` prints the same
+paragraph for any runs, from their run directories or their result files.
 
 ## Help
 
@@ -232,8 +233,8 @@ pages are the ones the package was built with, so the help needs no network conn
 
 ## About
 
-**Help ▸ About MOBCAL** (in the MOBCAL menu on macOS) gives the version, the papers to cite, the
-licence, and the funding, and the Python, Qt, and PySide6 versions. When the helium or nitrogen
+**Help ▸ About MOBCAL** (in the MOBCAL menu on macOS) gives the version, the preprint to cite,
+the license, the funding, and the Python, Qt, and PySide6 versions. When the helium or nitrogen
 program is not the file recorded when it was built from the pinned Fortran sources, it also says
 where the programs are and what fails. `mobcal self-check` makes the same check and more
 ([Installing MOBCAL](install.md#checking-an-installation)).

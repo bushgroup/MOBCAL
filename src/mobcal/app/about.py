@@ -1,9 +1,10 @@
 """Help ▸ About MOBCAL: what the program computes, what to cite, the licence, the funding, and the
 versions this window is running.
 
-The citations are ``mobcal.methods.REFERENCES``, the source the methods text cites from, never
-restated here. The programs are named only when ``mobcal.fortran.verify_binaries`` finds them
-not to be the files recorded when they were built; ``mobcal self-check`` says where they are.
+The one citation is the preprint, from ``mobcal.methods.REFERENCES``, the source the methods text
+cites from, never restated here; the papers behind each method are the methods text's to give.
+The programs are named only when ``mobcal.fortran.verify_binaries`` finds them not to be the files
+recorded when they were built; ``mobcal self-check`` says where they are.
 """
 
 from __future__ import annotations
@@ -26,9 +27,6 @@ import mobcal
 from mobcal import fortran, methods
 from mobcal.app import window_icon
 
-CITE = ("mesleh1996", "shvartsburg1996", "kim2008", "campuzano2012")
-RELEASES = "https://github.com/bushgroup/"
-
 
 def programs() -> str:
     """Nothing when the Fortran programs check against their pins; otherwise a paragraph
@@ -41,31 +39,28 @@ def programs() -> str:
             + html.escape("; ".join(problems)) + ".</p>")
 
 
+def _link(url: str) -> str:
+    return f'<a href="{html.escape(url)}">{html.escape(url.removeprefix("https://"))}</a>'
+
+
 def text() -> str:
     """The About box's body, as rich text."""
     e = html.escape
-    refs = "".join(f"<li>{e(methods.REFERENCES[k])}</li>" for k in CITE)
-
-    def link(name: str) -> str:
-        return f'<a href="{RELEASES}{name}">bushgroup/{name}</a>'
-
+    cite, _, doi = methods.REFERENCES[methods.PREPRINT].rpartition(" ")
     return (
         f"<h3>MOBCAL {e(mobcal.__version__)}</h3>"
-        "<p>MOBCAL calculates the collision cross sections of ions in helium and nitrogen by "
-        "the trajectory method, and in helium also by the projection approximation and the "
-        "exact hard-sphere scattering model.</p>"
-        f"<p>Research that uses MOBCAL should cite:</p><ol>{refs}</ol>"
-        f"<p>The 2012 release is kept, exactly as published, at {link('MOBCAL-2012')}, and "
-        "the 2000 helium release of the Jarrold group, from which the 2012 helium program was "
-        "made, "
-        f"as distributed at {link('MOBCAL-2000')}.</p>"
-        "<p>MOBCAL is free software under the GNU General Public License, version 3. The new "
-        "work in this version is copyright University of Washington. Source: "
-        f'<a href="{methods.REPOSITORY}">{e(methods.REPOSITORY)}</a>.</p>'
-        "<p>This work is supported by the US National Science Foundation (CHE-2603156) and "
-        "the ACS Petroleum Research Fund (68949-ND6).</p>"
+        "<p>MOBCAL calculates the collision cross sections of ions in helium and nitrogen, with "
+        "the models of the 2000, 2012, and 2018 releases as reference methods.</p>"
+        "<p>Research that uses MOBCAL should cite:</p>"
+        f"<blockquote>{e(cite)} {_link(doi)}</blockquote>"
+        "<p><b>Copy methods text</b> also gives the papers behind the method of each "
+        "calculation.</p>"
+        f"<p>Source and earlier releases: {_link(methods.REPOSITORY)}</p>"
+        "<p>GNU General Public License, version 3. Copyright University of Washington. "
+        "Supported by the US National Science Foundation (CHE-2603156) and the ACS Petroleum "
+        "Research Fund (68949-ND6).</p>"
         f"<p>Python {e(platform.python_version())}, Qt {e(qVersion())}, PySide6 "
-        f"{e(PySide6.__version__)}.</p>{programs()}")
+        f"{e(PySide6.__version__)}</p>{programs()}")
 
 
 class AboutDialog(QDialog):

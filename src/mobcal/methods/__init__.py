@@ -80,8 +80,8 @@ reads those as the shipped method they were (``ALIASES``).
 
 ``text`` writes the methods paragraph for a set of runs from their records: program and
 version, method, gas, table, temperature, trajectory counts, generator, seeds, and the papers
-to cite. It is the window's Copy methods text and ``mobcal methods-text``. Until this
-package's own paper exists it cites the version and the repository.
+to cite: the preprint of MOBCAL 2 (``PREPRINT``), the paper of the model each group of runs used,
+and the generator's. It is the window's Copy methods text and ``mobcal methods-text``.
 
     from mobcal import methods
     m = methods.get("2000-he")          # or a path to a method file
@@ -512,17 +512,18 @@ def verify(methods_dir: Path = METHODS_DIR) -> list[str]:
 
 # --- the methods text -------------------------------------------------------------------------
 
+PREPRINT = "bush2026"  # what every use of MOBCAL cites; CITATION.cff and the README give it too
 REFERENCES = {
+    "bush2026": "Bush, M. F.; Campuzano, I. D. G.; Narisawa, L.; Lee, Y.-J. Accessible, Scalable, "
+                "Maintainable, and Reproducible Reference Methods for Calculating Collision "
+                "Cross Sections: MOBCAL 2. ChemRxiv 2026. "
+                "https://doi.org/10.26434/chemrxiv.15014527/v2",
     "mesleh1996": "Mesleh, M. F.; Hunter, J. M.; Shvartsburg, A. A.; Schatz, G. C.; Jarrold, "
                   "M. F. Structural Information from Ion Mobility Measurements: Effects of the "
                   "Long Range Potential. J. Phys. Chem. 1996, 100, 16082-16086.",
     "shvartsburg1996": "Shvartsburg, A. A.; Jarrold, M. F. An Exact Hard-Spheres Scattering "
                        "Model for the Mobilities of Polyatomic Ions. Chem. Phys. Lett. 1996, "
                        "261, 86-91.",
-    "kim2008": "Kim, H.; Kim, H. I.; Johnson, P. V.; Beegle, L. W.; Beauchamp, J. L.; Goddard, "
-               "W. A.; Kanik, I. Experimental and Theoretical Investigation into the "
-               "Correlation between Mass and Ion Mobility for Choline and Other Ammonium "
-               "Cations in N2. Anal. Chem. 2008, 80, 1928-1936.",
     "campuzano2012": "Campuzano, I.; Bush, M. F.; Robinson, C. V.; Beaumont, C.; Richardson, "
                      "K.; Kim, H.; Kim, H. I. Structural Characterization of Drug-like "
                      "Compounds by Ion Mobility Mass Spectrometry: Comparison of Theoretical "
@@ -661,13 +662,9 @@ def text(records: list[dict]) -> str:
         groups.setdefault(key, []).append(d)
 
     gases = sorted({k[0] for k in groups}, key=list(_GAS_WORD).index)
-    first = ["mesleh1996"] + (["shvartsburg1996"] if any(
-        k[0] == "he" and not k[4] for k in groups) else []) \
-        + (["kim2008"] if "n2" in gases else []) + ["campuzano2012"]
-    program = (f"Collision cross sections were calculated by the trajectory method "
-               f"({_cite(first, order)}) in {_join([_GAS_WORD[g] for g in gases])} with "
-               f"MOBCAL {_join(versions)} ({REPOSITORY}), which runs the programs of the "
-               f"MOBCAL 2012 release ({_cite(['campuzano2012'], order)}).")
+    program = (f"Collision cross sections were calculated by the trajectory method in "
+               f"{_join([_GAS_WORD[g] for g in gases])} with MOBCAL {_join(versions)} "
+               f"({_cite([PREPRINT], order)}; {REPOSITORY}).")
     sentences = [program]
     said = [charges(d["input"], exp6(d)) for d in done]
     if all(said):  # every run's charges are on record, or the paragraph says nothing of them
@@ -682,20 +679,23 @@ def text(records: list[dict]) -> str:
                 [f"{s} for {n[s]} {'ion file' if n[s] == 1 else 'ion files'}"
                  for s in inputs]) + ".")
     for key, docs in groups.items():
-        gas, method, table, _, mmff94, generator, t, imp, itn, inp, inum, inor = key
+        gas, method, table, sha, mmff94, generator, t, imp, itn, inp, inum, inor = key
         what = {f"2012-{gas}": "the method of the MOBCAL 2012 release",
                 f"2012-philox-{gas}": "the method of the MOBCAL 2012 release with its random "
                                       "number generator replaced",
                 "2000-he": "the method of the 2000 MOBCAL release",
                 f"2018-{gas}": "the MMFF94/exp-6 method of the MOBCAL 2018 release",
                 CUSTOM: "custom settings"}.get(method, f"the method {method}")
-        if method == "2000-he":
-            what += f" ({_cite(['mesleh1996', 'shvartsburg1996'], order)})"
-        source = f"the {table} element table"
         if mmff94:
             source = (f"the exp-6 potential with the constants and scale factors of the {table} "
                       "table, the mass and the MMFF94 van der Waals parameters of each atom from "
                       f"the input ({_cite([_EXP6_PAPER[gas]], order)})")
+        else:
+            # The model is the table's: the 2000 set's under any method, and 2012's for a table
+            # of one's own, which the 12-6 programs of 2012 read.
+            old = method == "2000-he" or (gas == "he" and sha == tables.pin("he", "2000"))
+            model = ["mesleh1996", "shvartsburg1996"] if old else ["campuzano2012"]
+            source = f"the {table} element table ({_cite(model, order)})"
         gen, gen_refs = _GENERATOR[generator]
         hs = ("" if gas != "he" or mmff94 else
               f", and {inum:,} trajectories with {inor} reflections each for the projection "

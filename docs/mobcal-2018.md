@@ -121,7 +121,7 @@ before trusting a cross section.
 
 `mobcal methods-text` and **Copy methods text** write the paragraph for the methods section of a
 paper, with its references. A calculation with `2018-he` should reference [1], and one with
-`2018-n2` should reference [2], beside the references of the code
+`2018-n2` should reference [2], beside the preprint of MOBCAL 2
 ([Citation](https://github.com/bushgroup/MOBCAL#citation)).
 
 1. Lee, J. W.; Davidson, K. L.; Bush, M. F.; Kim, H. I. Collision Cross Sections and Ion Structures:

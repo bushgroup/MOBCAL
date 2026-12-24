@@ -195,33 +195,29 @@ The repository holds:
 
 ## Citation
 
-Any research that uses this code or the included Lennard-Jones parameters should reference [1],
-and research that uses version 2 of the code should also reference [5]. Calculations under the
-method `2000-he`, which uses the element table of the 2000 release, should also reference [2] and
-[4], those under `2018-he` should also reference [6], and those under `2018-n2` should also
-reference [7].
+Research that uses MOBCAL should reference [1] and the paper of the model it uses: [2] for the
+2012 methods, [3] and [4] for `2000-he`, [5] for `2018-he`, and [6] for `2018-n2`. Research that
+uses one of the included tables in another program should reference the paper of the model that the
+table belongs to. `mobcal methods-text` and **Copy methods text** in the window write the methods
+paragraph for a set of calculations with these references and that of the random number generator.
 
-1. Campuzano, I.; Bush, M. F.; Robinson, C. V.; Beaumont, C.; Richardson, K.; Kim, H.; Kim, H. I.
+1. Bush, M. F.; Campuzano, I. D. G.; Narisawa, L.; Lee, Y.-J. Accessible, Scalable, Maintainable,
+   and Reproducible Reference Methods for Calculating Collision Cross Sections: MOBCAL 2.
+   *ChemRxiv* 2026. https://doi.org/10.26434/chemrxiv.15014527/v2
+2. Campuzano, I.; Bush, M. F.; Robinson, C. V.; Beaumont, C.; Richardson, K.; Kim, H.; Kim, H. I.
    Structural Characterization of Drug-like Compounds by Ion Mobility Mass Spectrometry:
    Comparison of Theoretical and Experimentally Derived Nitrogen Collision Cross Sections. *Anal.
    Chem.* 2012, 84, 1026-1033. https://doi.org/10.1021/ac202625t
-2. Mesleh, M. F.; Hunter, J. M.; Shvartsburg, A. A.; Schatz, G. C.; Jarrold, M. F. Structural
+3. Mesleh, M. F.; Hunter, J. M.; Shvartsburg, A. A.; Schatz, G. C.; Jarrold, M. F. Structural
    Information from Ion Mobility Measurements: Effects of the Long Range Potential. *J. Phys.
    Chem.* 1996, 100, 16082-16086.
-3. Kim, H.; Kim, H. I.; Johnson, P. V.; Beegle, L. W.; Beauchamp, J. L.; Goddard, W. A.; Kanik,
-   I. Experimental and Theoretical Investigation into the Correlation between Mass and Ion
-   Mobility for Choline and Other Ammonium Cations in N2. *Anal. Chem.* 2008, 80, 1928-1936.
 4. Shvartsburg, A. A.; Jarrold, M. F. An Exact Hard-Spheres Scattering Model for the Mobilities
    of Polyatomic Ions. *Chem. Phys. Lett.* 1996, 261, 86-91.
-5. Bush, M. F.; Campuzano, I. D. G.; Narisawa, L.; Lee, Y.-J. Accessible, Scalable, Maintainable,
-   and Reproducible Reference Methods for Calculating Collision Cross Sections: MOBCAL 2.
-   *ChemRxiv* 2026. https://doi.org/10.26434/chemrxiv.15014527/v1
-
-6. Lee, J. W.; Davidson, K. L.; Bush, M. F.; Kim, H. I. Collision Cross Sections and Ion
+5. Lee, J. W.; Davidson, K. L.; Bush, M. F.; Kim, H. I. Collision Cross Sections and Ion
    Structures: Development of a General Calculation Method via High-Quality Ion Mobility
    Measurements and Theoretical Modeling. *Analyst* 2017, 142, 4289-4298.
    https://doi.org/10.1039/c7an01276d
-7. Lee, J. W.; Lee, H. H. L.; Davidson, K. L.; Bush, M. F.; Kim, H. I. Structural Characterization
+6. Lee, J. W.; Lee, H. H. L.; Davidson, K. L.; Bush, M. F.; Kim, H. I. Structural Characterization
    of Small Molecular Ions by Ion Mobility Mass Spectrometry in Nitrogen Drift Gas: Improving the
    Accuracy of Trajectory Method Calculations. *Analyst* 2018, 143, 1786-1796.
    https://doi.org/10.1039/c8an00270c

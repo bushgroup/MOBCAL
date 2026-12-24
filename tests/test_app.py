@@ -790,7 +790,9 @@ def test_about_opens_and_closes(window):
     text = d.body.text()
     assert f"MOBCAL {mobcal.__version__}" in text and methods.REPOSITORY in text
     assert "CHE-2603156" in text and "68949-ND6" in text
-    assert html.escape(methods.REFERENCES["campuzano2012"]) in text
+    cite, _, doi = methods.REFERENCES[methods.PREPRINT].rpartition(" ")
+    assert html.escape(cite) in text and f'href="{doi}"' in text
+    assert "Mesleh" not in text and "Copy methods text" in text
     assert "GNU General Public License, version 3" in text and "PySide6 6." in text
     assert d.body.height() >= d.body.heightForWidth(d.body.width())  # nothing cut off
     d.close()

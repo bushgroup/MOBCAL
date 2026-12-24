@@ -224,6 +224,7 @@ def test_the_result_file_unpacks_into_the_same_calculation(tmp_path, gas, typed)
     assert run.stage(again.input, again.table()).data == run.stage(typed, job.table()).data
     text = methods.text([json.loads((job.run_dir / "record.json").read_text(encoding="utf-8"))])
     assert "MMFF94/exp-6 method" in text and "Lee, J. W." in text
+    assert "Campuzano, I.;" not in text  # the model's paper, not the 2012 one
     assert "hard-sphere" not in text
 
 

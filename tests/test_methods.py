@@ -1542,20 +1542,52 @@ def test_the_methods_text(tmp_path, capsys):
     para, refs = text.split("\n\n")
     assert "—" not in text and "–" not in para
     assert para.startswith("Collision cross sections were calculated by the trajectory method "
-                           "(1, 2, 3, 4) in helium and nitrogen with MOBCAL ")
+                           "in helium and nitrogen with MOBCAL ")
+    assert f"(1; {methods.REPOSITORY})." in para
     assert ("The helium calculations used the method of the MOBCAL 2012 release: the MOBCAL "
-            "2012 helium element table, 301 K, 400,000 trajectories per structure") in para
+            "2012 helium element table (2), 301 K, 400,000 trajectories per structure") in para
     assert "at 3 seeds per structure, and each cross section is the mean and standard " \
            "deviation over its 3 runs." in para
-    assert "RANLUX at luxury level 3 (5, 6)" in para and "Philox4x32-10 (7), at seed 1." in para
+    assert "RANLUX at luxury level 3 (3, 4)" in para and "Philox4x32-10 (5), at seed 1." in para
     assert ("The nitrogen calculations used the method of the MOBCAL 2012 release with its "
             "random number generator replaced") in para
-    assert refs.splitlines()[0].startswith("1. Mesleh, M. F.")
-    assert len(refs.splitlines()) == 7
+    assert refs.splitlines()[0].startswith("1. Bush, M. F.")
+    assert refs.splitlines()[1].startswith("2. Campuzano, I.")
+    assert len(refs.splitlines()) == 5
     assert cli.main(["methods-text", str(jobs[0].run_dir)]) == 0
     one = capsys.readouterr().out
     assert "at seed 1." in one and "nitrogen" not in one
     assert cli.main(["methods-text", str(tmp_path / "nothing")]) == 2
+
+
+def test_the_methods_text_cites_the_paper_of_the_table_the_runs_used(tmp_path):
+    """The 2000 set cites its two papers under its own method and under custom settings, and
+    not the 2012 paper."""
+    a = write_input(tmp_path / "a.mfj", "ok")
+    m = methods.get("2000-he")
+    for i, s in enumerate((m.settings, dataclasses.replace(m.settings, imp=26))):
+        out = tmp_path / f"runs{i}"
+        run_many([Job(a, "he", 1, out, generator="ranlux",
+                      parameters=parameters.shipped_path("he", "2000"), settings=s)], 1,
+                 launcher=launcher).write(out)
+        text = methods.text(methods.read_records([out]))
+        assert ("custom settings" in text) == bool(i)
+        assert "element table (2, 3), 298 K" in text
+        assert "Mesleh, M. F." in text and "Shvartsburg, A. A." in text
+        assert "Campuzano, I.;" not in text
+
+
+def test_one_preprint_is_cited_everywhere():
+    """The DOI of the methods text and About is the README's and CITATION.cff's, so a move to
+    the next version, or to the article, reaches all of them."""
+    root = Path(__file__).resolve().parents[1]
+    url = methods.REFERENCES[methods.PREPRINT].rpartition(" ")[2]
+    doi = url.removeprefix("https://doi.org/")
+    cff = (root / "CITATION.cff").read_text(encoding="utf-8")
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert f"  doi: {doi}\n" in cff and f"  url: {url}\n" in cff
+    for text in (cff, readme):
+        assert set(re.findall(r"10\.26434/chemrxiv[^\s\"]*", text)) == {doi}
 
 
 QM = Path(__file__).resolve().parent / "data" / "qm"

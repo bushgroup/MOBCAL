@@ -1,0 +1,45 @@
+cff-version: 1.2.0
+message: >-
+  Research that uses MOBCAL should cite the preprint below and the paper of the model it uses.
+  The methods text that MOBCAL writes gives both.
+title: MOBCAL
+type: software
+authors:
+  - family-names: Bush
+    given-names: Matthew F.
+    affiliation: University of Washington
+    orcid: "https://orcid.org/0000-0003-3526-4973"
+  - family-names: Campuzano
+    given-names: Iain D. G.
+    affiliation: Amgen Research
+  - family-names: Narisawa
+    given-names: Lucas
+    affiliation: University of Washington
+  - family-names: Lee
+    given-names: Ying-Jou
+    affiliation: University of Washington
+repository-code: "https://github.com/bushgroup/MOBCAL"
+license: GPL-3.0-or-later
+preferred-citation:
+  type: article
+  title: >-
+    Accessible, Scalable, Maintainable, and Reproducible Reference Methods for Calculating
+    Collision Cross Sections: MOBCAL 2
+  authors:
+    - family-names: Bush
+      given-names: Matthew F.
+      affiliation: University of Washington
+      orcid: "https://orcid.org/0000-0003-3526-4973"
+    - family-names: Campuzano
+      given-names: Iain D. G.
+      affiliation: Amgen Research
+    - family-names: Narisawa
+      given-names: Lucas
+      affiliation: University of Washington
+    - family-names: Lee
+      given-names: Ying-Jou
+      affiliation: University of Washington
+  journal: ChemRxiv
+  year: 2026
+  doi: 10.26434/chemrxiv.15014527/v2
+  url: https://doi.org/10.26434/chemrxiv.15014527/v2
