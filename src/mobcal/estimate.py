@@ -63,13 +63,15 @@ times its trajectories, and the 1,236-atom ion predicted from the other two is 3
 the prologue. ``COSTS``' comment gives every point's error (lab record, task 52).
 
 The exp-6 potential has points of its own, under ``he-exp6`` and ``n2-exp6`` (``model_of``): an
-exponential per atom and no projection pass, so a trajectory costs 2.2 to 3.2 times a 12-6 one and
+exponential per atom and no projection pass, so a trajectory costs 1.3 to 1.7 times a 12-6 one and
 helium's prologue does not follow ``inum``. They rest on choline, fluoxetine H+ (41 atoms) and the
 433-atom protein ion, and follow the last above 41 atoms: a singly charged carbon globule of 100
-or 300 atoms is costed 1.45 and 2.4 times its prologue and 1.2 and 1.6 times its trajectories in
-nitrogen, and within 11 % of its trajectories in helium. Nothing above 433 atoms is measured but
-a 1,000-atom globule in helium, whose trajectories the end slope gives within 1 % (lab record,
-task 87).
+or 300 atoms is costed 1.35 and 2.3 times its prologue and 1.2 and 1.5 times its trajectories in
+nitrogen, and 1.5 times its prologue and within 5 % of its trajectories in helium. Nothing above
+433 atoms is measured but a 1,000-atom globule in helium, whose trajectories the end slope gives
+7 % high. The points are of the program the Windows installer carries, compiled by MSYS2's UCRT64
+gfortran, which takes ``exp`` from Windows; MINGW64's links one that costs seven times as much, and
+its exp-6 runs take 1.6 to 1.9 times as long (lab record, tasks 87, 104, 105).
 
 A machine slower or faster than that workstation scales every number, which is why the estimate
 is printed as "about". With fewer runs at once than cores a trajectory costs less (11 to 30 %
@@ -124,26 +126,28 @@ from mobcal.settings import DEFAULTS, Settings
 # +33 / -3 %. Out of sample: the 2000 release's 104-atom example -21 / +21 % in helium and
 # +83 / +41 % in nitrogen; the 1,000-atom globule +10 / +19 % and +129 / +65 %; the 10,000-atom
 # helium globule +36 / +53 %, past the last point.
-# The exp-6 points: 2026-12-22, the same protocol and load in one batch, two copies of each run,
-# minimum wall, under the methods 2018-he and 2018-n2, on the Balanced power plan. The 12-6 choline
-# runs in the same batch gave 1.86 s and 4.32e-4 s in helium, 5.12 s and 1.05e-2 s in nitrogen.
+# The exp-6 points: 2026-12-27, the same protocol and load, under the methods 2018-he and 2018-n2,
+# in programs built by UCRT64's gfortran: two copies of each run, minimum wall, and four of the two
+# small ions in helium (imp 5 and 1,000). The 12-6 choline runs beside them gave 1.31 s and
+# 4.20e-4 s in helium, 6.40 s and 9.38e-3 s in nitrogen. The 12-6 points above are MINGW64's, kept.
 COSTS: dict[str, tuple[tuple[int, float, float], ...]] = {
     "he": ((21, 1.81, 4.17e-4), (30, 2.65, 5.54e-4), (100, 7.68, 1.81e-3),
            (300, 23.2, 5.76e-3), (433, 36.3, 8.82e-3), (1236, 106.0, 3.21e-2),
            (5220, 552.0, 0.174)),
     "n2": ((21, 6.80, 1.01e-2), (433, 359.0, 0.351), (1236, 1070.0, 1.24)),
-    "he-exp6": ((21, 0.99, 1.25e-3), (41, 1.84, 2.11e-3), (433, 28.5, 2.78e-2)),
-    "n2-exp6": ((21, 14.2, 2.22e-2), (41, 28.7, 4.01e-2), (433, 823.0, 0.802)),
+    "he-exp6": ((21, 0.61, 6.64e-4), (41, 1.03, 1.11e-3), (433, 14.1, 1.47e-2)),
+    "n2-exp6": ((21, 8.46, 1.29e-2), (41, 16.3, 2.33e-2), (433, 447.0, 0.449)),
 }
 # (atoms, the slowest velocity point's block over the mean block). Measured 2026-11-11 and -12
 # from the block files of one split run per ion at 36 processes, 2/40/1000, on the same machine
 # (lab record, task 52; choline in helium the mean of four runs, 1.66 to 2.06).
-# The exp-6 ones from one run each divided among 4 processes, imp 100 to 1,000 (task 87).
+# The exp-6 ones from one run each divided among 4 processes, imp 100 to 250, but choline's in
+# helium the mean of four at imp 4,000, 1.90 to 2.18 (task 105).
 SLOWEST: dict[str, tuple[tuple[int, float], ...]] = {
     "he": ((21, 1.827), (433, 2.419), (1236, 2.366), (5220, 2.9)),
     "n2": ((21, 3.615), (433, 4.475), (1236, 4.32)),
-    "he-exp6": ((21, 2.091), (433, 2.834)),
-    "n2-exp6": ((21, 3.587), (433, 4.512)),
+    "he-exp6": ((21, 2.04), (433, 2.83)),
+    "n2-exp6": ((21, 3.97), (433, 5.16)),
 }
 EXP6 = "-exp6"  # after the gas, the points of the exp-6 potential
 PROJECTION_SHARE = 0.73  # of the helium prologue that scales with inum: 0.59 to 0.84 measured
