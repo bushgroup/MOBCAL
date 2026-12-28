@@ -85,6 +85,19 @@ export PATH="$HOME/mobcal-<version>:$PATH"
 The `export` line holds for this terminal only. To run `mobcal` in every new terminal, add the
 same line to `~/.bashrc`, or to the startup file of your shell.
 
+The helium and nitrogen programs need a processor with the AVX2 and FMA instructions, which Intel
+Core processors have had since 2013 (Haswell) and AMD processors since 2015 (Excavator), but some
+low-cost processors sold since then do not. To see whether a processor has them, run
+
+```
+lscpu | grep -ow -e avx2 -e fma
+```
+
+which prints both names on a processor that does. On one that does not, `mobcal` and its window
+open, but every calculation fails at its start with "no output file written (exit -4)", and so does
+`mobcal self-check`. To run MOBCAL there, build it from source on that machine ([From
+source](#from-source)).
+
 The helium and nitrogen programs are linked statically and depend on no library. The `mobcal`
 command needs a glibc-based distribution; each build is tested in AlmaLinux 8, Ubuntu 20.04, and
 Debian stable containers that have neither a compiler nor Python installed, and the oldest of

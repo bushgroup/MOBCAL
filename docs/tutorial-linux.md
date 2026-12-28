@@ -9,11 +9,12 @@ tells the rest.
 
 ## What the package needs
 
-The Linux package runs on x86-64. The window needs Debian 12, Ubuntu 22.04, RHEL 9, or a later
-release of a desktop distribution, because the Qt libraries it is built on need the C++ runtime of
-GCC 11. The `mobcal` command needs glibc 2.28 or later, which RHEL 8 and its rebuilds (e.g.,
-AlmaLinux 8 and CentOS Stream 8), Debian 10, and Ubuntu 20.04 have. To see which glibc a system
-has, run
+The Linux package runs on x86-64, on a processor with the AVX2 and FMA instructions ([Installing
+MOBCAL](install.md#linux-x86-64) says which have them and how to check). The window needs Debian
+12, Ubuntu 22.04, RHEL 9, or a later release of a desktop distribution, because the Qt libraries
+it is built on need the C++ runtime of GCC 11. The `mobcal` command needs glibc 2.28 or later,
+which RHEL 8 and its rebuilds (e.g., AlmaLinux 8 and CentOS Stream 8), Debian 10, and Ubuntu 20.04
+have. To see which glibc a system has, run
 
 ```
 ldd --version
