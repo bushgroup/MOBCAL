@@ -60,9 +60,11 @@ The example in the release, `a10A1.mfj` (a sodiated alanine decamer, the test io
 atoms, 50 coordinate sets, calculated partial charges), takes about 20 minutes as one process on
 a workstation. About a third of that is the projection and hard-sphere pass of the 50 coordinate
 sets, since `imp = 25` makes the trajectory method only 10,000 trajectories per coordinate set.
-For this ion `--split` divides only the trajectory method, every process repeats the projection
-and hard-sphere pass, and the combining run repeats it once more, so dividing this calculation saves
-little ([How a batch uses the cores](large-ions.md#how-a-batch-uses-the-cores)).
+With `--split` one process makes the pass of each coordinate set and different processes make those of
+successive sets at the same time, so dividing this calculation shortens the pass as well as the
+trajectory method. Its first 10 coordinate sets took 247 s as one process and 72 s divided among 10 (one
+40-core workstation, Windows 11, MSYS2 gfortran 16.2.0, December 2026; lab record, task 107;
+[Divided runs](large-ions.md#divided-runs)).
 
 ## Comparing with the reference
 
