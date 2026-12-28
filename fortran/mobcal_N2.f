@@ -862,6 +862,13 @@ c
       REAL dpoty_mol(3)
       REAL dpotztry(2,3)
       REAL dpotz_mol(3)
+      integer n,nb
+      parameter (nb=32)
+      dimension xck(6),yck(6),zck(6),dpx(6),dpy(6),dpz(6),dmx(6)
+      dimension e00(6),de00x(6),de00y(6),de00z(6)
+      dimension qpol(6),dqpolx(6),dqpoly(6),dqpolz(6)
+      dimension vx(nb),vy(nb),vz(nb),vk(nb),v3(nb),vq(nb),v(nb,12)
+      dimension wr(nb),wr2(nb),wex(nb),t(nb,6,9)
 c
 c     nitrogen : five charge model (Allen Tildesley, 14 page)
 c     Every data from B3LYP//aug-cc-pVDZ
@@ -883,27 +890,19 @@ c      dipolxx=1.7543d-30/(2.d0*4.d0*pi*xeo)
       dipolxx=dipolxx*xe*xe 
       pot_min=1.0d8
 c
-      do 1300 isamp=1,3
-      do 1200 ibatom=1,2
-      rx=0.d0
-      ry=0.d0
-      rz=0.d0
-      e00=0.d0
-      de00x=0.d0
-      de00y=0.d0
-      de00z=0.d0
-      sum1=0.d0
-      sum2=0.d0
-      sum3=0.d0
-      sum4=0.d0
-      sum5=0.d0
-      sum6=0.d0
-      qpol=0.d0
-      dqpolx=0.d0
-      dqpoly=0.d0
-      dqpolz=0.d0
+c     The six sites are the two nitrogens of the molecule along x, y and
+c     z. The atoms are taken nb at a time, in two passes. The first makes
+c     every term of the sums, the compiler taking several atoms at once;
+c     the terms of the centre of the molecule, which are the same for the
+c     six sites, are made once. The second only adds, atom by atom, in the
+c     order of the atoms. A product which the 2012 program adds in
+c     parentheses is made and kept in the first pass, not beside the
+c     addition: the compiler would fuse the two in one operation, with
+c     another last bit, where the processor has one
 c
-      do 1100 iatom=1,inatom
+      do 1010 isamp=1,3
+      do 1010 ibatom=1,2
+      k=2*(isamp-1)+ibatom
       if(isamp.eq.1) then
       xc=(bond/2.d0)*(2.d0*ibatom-3.d0)
       yc=0.d0
@@ -928,104 +927,219 @@ c
       dpoly=dipolxx
       dpolz=dipolzz
       endif
+      xck(k)=xc
+      yck(k)=yc
+      zck(k)=zc
+      dpx(k)=dpolx
+      dpy(k)=dpoly
+      dpz(k)=dpolz
+      dmx(k)=dmax
+      e00(k)=0.d0
+      de00x(k)=0.d0
+      de00y(k)=0.d0
+      de00z(k)=0.d0
+      qpol(k)=0.d0
+      dqpolx(k)=0.d0
+      dqpoly(k)=0.d0
+      dqpolz(k)=0.d0
+ 1010 continue
+      rx=0.d0
+      ry=0.d0
+      rz=0.d0
+      sum1=0.d0
+      sum2=0.d0
+      sum3=0.d0
+      sum4=0.d0
+      sum5=0.d0
+      sum6=0.d0
 c
+      do 1110 i0=0,inatom-1,nb
+      n=min(nb,inatom-i0)
+c
+c     first pass: the centre. The quotients of an uncharged atom are
+c     made too and are not added
+c
+      do 1020 j=1,n
+      iatom=i0+j
       xx_center=x-fx(iatom)
-      xx=xx_center+xc
       xx_center2=xx_center*xx_center
-      xx2=xx*xx
-c
       yy_center=y-fy(iatom)
-      yy=yy_center+yc
       yy_center2=yy_center*yy_center
-      yy2=yy*yy
-c
       zz_center=z-fz(iatom)
-      zz=zz_center+zc
       zz_center2=zz_center*zz_center
-      zz2=zz*zz
-c
       rxyz_center2=xx_center2+yy_center2+zz_center2
-      rxyz2=xx2+yy2+zz2
-c
       rxyz_center=dsqrt(rxyz_center2)
-      rxyz=dsqrt(rxyz2)
-      if(rxyz.lt.dmax) dmax=rxyz
-      rxyz3=rxyz2*rxyz
-      rxyz5=rxyz3*rxyz2
+      rxyz_center3=rxyz_center2*rxyz_center
+      rxyz_center5=rxyz_center3*rxyz_center2
+      rxyz3i=pcharge(iatom)/rxyz_center3
+      rxyz5i=-3.d0*pcharge(iatom)/rxyz_center5
+      const_k=pcharge(iatom)*(xe*xe)/(4.d0*pi*xeo)
+      qc3=pc_center*const_k/rxyz_center3
+      vx(j)=xx_center
+      vy(j)=yy_center
+      vz(j)=zz_center
+      vk(j)=const_k
+      v3(j)=rxyz3i
+      vq(j)=pc_center*const_k/rxyz_center
+      v(j,1)=xx_center*rxyz3i
+      v(j,2)=yy_center*rxyz3i
+      v(j,3)=zz_center*rxyz3i
+      v(j,4)=xx_center2*rxyz5i
+      v(j,5)=xx_center*yy_center*rxyz5i
+      v(j,6)=xx_center*zz_center*rxyz5i
+      v(j,7)=yy_center2*rxyz5i
+      v(j,8)=yy_center*zz_center*rxyz5i
+      v(j,9)=zz_center2*rxyz5i
+      v(j,10)=qc3*(xx_center)
+      v(j,11)=qc3*(yy_center)
+      v(j,12)=qc3*(zz_center)
+ 1020 continue
+c
+c     first pass: the six sites
+c
+      do 1070 k=1,6
+      xc=xck(k)
+      yc=yck(k)
+      zc=zck(k)
 c
 c     under an exp-6 table (ipot = 2, mobcal_ljread.inc) the exp-6
 c     term of MM3 and its derivative, as DLJPOT of the programs of
 c     2017 and 2018 has them, in place of the 12-6 term: r is the
 c     distance in units of the pair's minimum-energy separation, which
-c     FCOORD left in rolj with the well depth in eolj. The powers of
-c     the distance to the centre of the molecule, which the charge
-c     terms below take in either arm, stand among the 12-6 powers and
-c     are repeated here
+c     FCOORD left in rolj with the well depth in eolj. The loop over
+c     exp is kept to one atom at a time: a C library may give the
+c     compiler another exp for several, with other last bits
 c
       if(ipot.eq.2) then
-      rxyz_center3=rxyz_center2*rxyz_center
-      rxyz_center5=rxyz_center3*rxyz_center2
+      do 1030 j=1,n
+      xx=vx(j)+xc
+      yy=vy(j)+yc
+      zz=vz(j)+zc
+      xx2=xx*xx
+      yy2=yy*yy
+      zz2=zz*zz
+      rxyz2=xx2+yy2+zz2
+      rxyz=dsqrt(rxyz2)
+      wr2(j)=rxyz2
+      wr(j)=rxyz
+      wex(j)=-e6exp*(rxyz/rolj(i0+j))
+ 1030 continue
+!GCC$ NOVECTOR
+      do 1040 j=1,n
+ 1040 wex(j)=exp(wex(j))
+      do 1050 j=1,n
+      iatom=i0+j
+      xx=vx(j)+xc
+      yy=vy(j)+yc
+      zz=vz(j)+zc
+      rxyz=wr(j)
       r=rxyz/rolj(iatom)
       r2=r*r
       r6=r2*r2*r2
-      expterm=e6rep*exp(-e6exp*r)
+      expterm=e6rep*wex(j)
       dispterm=e6dis/r6
-      e00=e00+(eolj(iatom)*(expterm-dispterm))
       de00=eolj(iatom)*(expterm*(-e6exp)+dispterm*6.d0/r)
      ?/rxyz/rolj(iatom)
+      qs3=pc*vk(j)/(wr2(j)*rxyz)
+      t(j,k,1)=eolj(iatom)*(expterm-dispterm)
+      t(j,k,2)=de00*xx
+      t(j,k,3)=de00*yy
+      t(j,k,4)=de00*zz
+      t(j,k,5)=pc*vk(j)/rxyz
+      t(j,k,6)=qs3*(xx)
+      t(j,k,7)=qs3*(yy)
+      t(j,k,8)=qs3*(zz)
+      t(j,k,9)=rxyz
+ 1050 continue
       else
+      do 1060 j=1,n
+      iatom=i0+j
+      xx=vx(j)+xc
+      yy=vy(j)+yc
+      zz=vz(j)+zc
+      xx2=xx*xx
+      yy2=yy*yy
+      zz2=zz*zz
+      rxyz2=xx2+yy2+zz2
+      rxyz=dsqrt(rxyz2)
+      rxyz3=rxyz2*rxyz
+      rxyz5=rxyz3*rxyz2
       rxyz6=rxyz5*rxyz
       rxyz8=rxyz5*rxyz3
       rxyz12=rxyz6*rxyz6
       rxyz14=rxyz12*rxyz2
-      rxyz_center3=rxyz_center2*rxyz_center
-      rxyz_center5=rxyz_center3*rxyz_center2
-c     LJ potential 
-      e00=e00+(eox4(iatom)*((ro12lj(iatom)/rxyz12)-
-     ?(ro6lj(iatom)/rxyz6)))
 c     LJ derivative
       de00=eox4(iatom)*((dro6(iatom)/rxyz8)-
      ?(dro12(iatom)/rxyz14))
+      qs3=pc*vk(j)/rxyz3
+c     LJ potential 
+      t(j,k,1)=eox4(iatom)*((ro12lj(iatom)/rxyz12)-
+     ?(ro6lj(iatom)/rxyz6))
+      t(j,k,2)=de00*xx
+      t(j,k,3)=de00*yy
+      t(j,k,4)=de00*zz
+      t(j,k,5)=pc*vk(j)/rxyz
+      t(j,k,6)=qs3*(xx)
+      t(j,k,7)=qs3*(yy)
+      t(j,k,8)=qs3*(zz)
+      t(j,k,9)=rxyz
+ 1060 continue
       endif
-      de00x=de00x+(de00*xx)
-      de00y=de00y+(de00*yy)
-      de00z=de00z+(de00*zz)
+ 1070 continue
+c
+c     second pass: the sums, in the order of the atoms
+c
+      do 1100 j=1,n
+      do 1080 k=1,6
+      dmx(k)=merge(t(j,k,9),dmx(k),t(j,k,9).lt.dmx(k))
+      e00(k)=e00(k)+t(j,k,1)
+      de00x(k)=de00x(k)+t(j,k,2)
+      de00y(k)=de00y(k)+t(j,k,3)
+      de00z(k)=de00z(k)+t(j,k,4)
+ 1080 continue
+      if(pcharge(i0+j).eq.0.d0) goto 1100
 c     ion-induced dipole potential
-      if(pcharge(iatom).eq.0.d0) goto 1100
-      rxyz3i=pcharge(iatom)/rxyz_center3
-      rxyz5i=-3.d0*pcharge(iatom)/rxyz_center5
-      rx=rx+(xx_center*rxyz3i)
-      ry=ry+(yy_center*rxyz3i)
-      rz=rz+(zz_center*rxyz3i)
+      rx=rx+v(j,1)
+      ry=ry+v(j,2)
+      rz=rz+v(j,3)
 c     ion-induced dipole derivative
-      sum1=sum1+(rxyz3i+(xx_center2*rxyz5i))
-      sum2=sum2+(xx_center*yy_center*rxyz5i)
-      sum3=sum3+(xx_center*zz_center*rxyz5i)
-      sum4=sum4+(rxyz3i+(yy_center2*rxyz5i))
-      sum5=sum5+(yy_center*zz_center*rxyz5i)
-      sum6=sum6+(rxyz3i+(zz_center2*rxyz5i))
+      sum1=sum1+(v3(j)+v(j,4))
+      sum2=sum2+v(j,5)
+      sum3=sum3+v(j,6)
+      sum4=sum4+(v3(j)+v(j,7))
+      sum5=sum5+v(j,8)
+      sum6=sum6+(v3(j)+v(j,9))
+      do 1090 k=1,6
 c     ion-partial charge coulomb potential(quadrupole)       
-      const_k=pcharge(iatom)*(xe*xe)/(4.d0*pi*xeo)
-      qpol=qpol+(pc_center*const_k/rxyz_center)
-      qpol=qpol+(pc*const_k/rxyz)
+      qpol(k)=qpol(k)+vq(j)
+      qpol(k)=qpol(k)+t(j,k,5)
 c     ion-partial charge coulomb derivative(quadrupole)       
-      dqpolx=dqpolx-((pc_center*const_k/rxyz_center3)*(xx_center))
-      dqpoly=dqpoly-((pc_center*const_k/rxyz_center3)*(yy_center))
-      dqpolz=dqpolz-((pc_center*const_k/rxyz_center3)*(zz_center))
-      dqpolx=dqpolx-((pc*const_k/rxyz3)*(xx))
-      dqpoly=dqpoly-((pc*const_k/rxyz3)*(yy))
-      dqpolz=dqpolz-((pc*const_k/rxyz3)*(zz))
-c
+      dqpolx(k)=dqpolx(k)-v(j,10)
+      dqpoly(k)=dqpoly(k)-v(j,11)
+      dqpolz(k)=dqpolz(k)-v(j,12)
+      dqpolx(k)=dqpolx(k)-t(j,k,6)
+      dqpoly(k)=dqpoly(k)-t(j,k,7)
+      dqpolz(k)=dqpolz(k)-t(j,k,8)
+ 1090 continue
  1100 continue
+ 1110 continue
+      do 1120 k=1,6
+ 1120 if(dmx(k).lt.dmax) dmax=dmx(k)
 c
-      pottry(ibatom,isamp)=e00-0.5*(((dpolx*rx*rx)+(dpoly*ry*ry)
-     ?+(dpolz*rz*rz)))+qpol
-      dpotxtry(ibatom,isamp)=de00x-0.5*((dpolx*2.d0*rx*sum1)
-     ?+(dpoly*2.d0*ry*sum2)+(dpolz*2.d0*rz*sum3))+dqpolx
-      dpotytry(ibatom,isamp)=de00y-0.5*((dpolx*2.d0*rx*sum2)
-     ?+(dpoly*2.d0*ry*sum4)+(dpolz*2.d0*rz*sum5))+dqpoly
-      dpotztry(ibatom,isamp)=de00z-0.5*((dpolx*2.d0*rx*sum3)
-     ?+(dpoly*2.d0*ry*sum5)+(dpolz*2.d0*rz*sum6))+dqpolz
+      do 1300 isamp=1,3
+      do 1200 ibatom=1,2
+      k=2*(isamp-1)+ibatom
+      dpolx=dpx(k)
+      dpoly=dpy(k)
+      dpolz=dpz(k)
+      pottry(ibatom,isamp)=e00(k)-0.5*(((dpolx*rx*rx)+(dpoly*ry*ry)
+     ?+(dpolz*rz*rz)))+qpol(k)
+      dpotxtry(ibatom,isamp)=de00x(k)-0.5*((dpolx*2.d0*rx*sum1)
+     ?+(dpoly*2.d0*ry*sum2)+(dpolz*2.d0*rz*sum3))+dqpolx(k)
+      dpotytry(ibatom,isamp)=de00y(k)-0.5*((dpolx*2.d0*rx*sum2)
+     ?+(dpoly*2.d0*ry*sum4)+(dpolz*2.d0*rz*sum5))+dqpoly(k)
+      dpotztry(ibatom,isamp)=de00z(k)-0.5*((dpolx*2.d0*rx*sum3)
+     ?+(dpoly*2.d0*ry*sum5)+(dpolz*2.d0*rz*sum6))+dqpolz(k)
 c 
 c
  1200 continue
