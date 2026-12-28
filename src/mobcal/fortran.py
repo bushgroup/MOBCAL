@@ -61,7 +61,7 @@ SOURCE = {"he": "mobcal_He.f", "n2": "mobcal_N2.f"}
 # Included by both sources: the element-table reader, the Philox4x32-10 generator, the atom
 # bound with the four common blocks it dimensions, the run-settings reader, the b2max
 # search of a divided run, and the blocks of one in chunks. Included by the helium source
-# alone: the projection and hard-sphere pass of a divided run.
+# alone: the projection and hard-sphere pass of a divided run, and of a run that leaves it out.
 INCLUDES = ("mobcal_ljread.inc", "mobcal_rng.inc", "mobcal_arrays.inc", "mobcal_settings.inc",
             "mobcal_b2max.inc", "mobcal_chunk.inc", "mobcal_hspass.inc")
 
@@ -69,7 +69,7 @@ INCLUDES = ("mobcal_ljread.inc", "mobcal_rng.inc", "mobcal_arrays.inc", "mobcal_
 # here from those blobs on 2026-10-21, LF line endings (see .gitattributes); the two sources
 # with the changes fortran/README.md lists under Changes, and the includes they share.
 SHA256 = {
-    "mobcal_He.f": "85214d49126b1fd773f21bbfdc38b9055224d07d7a47260ea578037b4425099d",
+    "mobcal_He.f": "dc2836a67739ebca65b247afb7e786d58083ca41b08342f86fc444f720b8ed23",
     "mobcal_N2.f": "bf62a51c194b84ad288d823456239bb92eaea6d2ea04c7b9a6252b1fe7d254b1",
     "mobcal_ljread.inc": "12fb363a194049ae65f5fc3dd66d7e524b91cf7adb4d96c015f55fb1d7c11b4e",
     "mobcal_rng.inc": "242d6da6e9b406623da9d1af050217613e724fc8fd1dbb3c2b005ae003c90202",
@@ -77,7 +77,7 @@ SHA256 = {
     "mobcal_settings.inc": "bbf0cc80941b277e31b4bd0e6d5108a0c260c56d38804365d5e16f4fc928f3bd",
     "mobcal_b2max.inc": "ea83b350be9bf97bad5d40831e7997bb58b9b9ce263927a13b695895b1e3b647",
     "mobcal_chunk.inc": "27e2454fc308ab1eab3a86c4a500edaa8f2948a4f7ddfb11b3d28e3e8de2381a",
-    "mobcal_hspass.inc": "7d4f3e983976b70dc16929e8052b0371f4db14257eef73bf28033b7d0fba86b9",
+    "mobcal_hspass.inc": "e6a2990530faf5f97668df2073db331bc58a5bb92006a78da3fe70574b92f4d0",
     "Choline.mfj": "a4cf1c4a14a2a84c49eb9b369df81070f6978c6d9ecd320ea521dc094499d8db",
     "mobcal.in": "5b7804c2fe64b28b1466f9d5df473014d8b623d44efb5674ca3ad78203bc3ecb",
     "sample-output/Choline_He.out":

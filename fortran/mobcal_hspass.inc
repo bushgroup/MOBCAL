@@ -18,15 +18,36 @@ c     the combining run prints from the result what MOBIL4 printed.
 c     A combining run that finds no result there, or one that is not
 c     of its calculation, makes the pass itself, so that a worker
 c     that stopped while making it costs the run time and nothing
-c     else. A run with no fourth record does not come here, and a
-c     divided run comes here only if hspass-shared is there (HSASK).
+c     else.
+c
+c     Where the directory holds the file hspass-none no process makes
+c     the pass, in a run with no fourth record or in a divided one:
+c     each says so in one line and moves the stream past its draws,
+c     so that MOBIL2 computes what it computes after the pass. Such a
+c     run reports the trajectory method alone.
+c
+c     A run comes to HSDIV only if one of the two files is there
+c     (HSASK); hspass-none goes before hspass-shared.
 c     An exp-6 table has no such pass. This file is included by
 c     mobcal_He.f; the nitrogen program has no MOBIL4.
 c
       subroutine hsask(ihs)
+c
+c     What the run's directory says of the pass: ihs is 2 if no
+c     process makes it, 1 if one process of a divided run makes it for
+c     all, 0 if this process makes its own.
+c
       implicit double precision (a-h,m-z)
       common/split/iwtot,iwme,inum,inor,iclaim
+      ihs=2
+      if(iwme.gt.0) open(19,file='../hspass-none',status='old',
+     ?iostat=ios)
+      if(iwme.eq.0) open(19,file='hspass-none',status='old',
+     ?iostat=ios)
+      if(ios.eq.0) close(19)
+      if(ios.eq.0) return
       ihs=0
+      if(iwtot.eq.0) return
       if(iwme.gt.0) open(19,file='../hspass-shared',status='old',
      ?iostat=ios)
       if(iwme.eq.0) open(19,file='hspass-shared',status='old',
@@ -39,13 +60,15 @@ c
 c
 c     ***************************************************************
 c
-      subroutine hsdiv(t,ehsc,ehsm,pac,pam,imm)
+      subroutine hsdiv(ihs,t,ehsc,ehsm,pac,pam,imm)
 c
-c     The pass of coordinate set iic in a divided run. ehsc, ehsm,
+c     The pass of coordinate set iic in a divided run, or in any run
+c     that does not make it (ihs, from HSASK, is 2). ehsc, ehsm,
 c     pac and pam are the main program's arrays over the sets. A
 c     worker that leaves a pass to another sets ehsm(1) to zero, by
 c     which the SUMMARY has no block for MOBIL4: a worker's cross
-c     sections are never a result.
+c     sections are never a result. So does every process of a run that
+c     does not make the pass.
 c
       implicit double precision (a-h,m-z)
       dimension ehsc(*),ehsm(*),pac(*),pam(*)
@@ -56,6 +79,11 @@ c
       common/xrandom/i1,i2,i3,i4,i5,i6
       common/split/iwtot,iwme,inum,inor,iclaim
 c
+      if(ihs.eq.2) then
+      write(8,701)
+  701 format(//1x,'projection and hard-sphere pass (MOBIL4) not made')
+      goto 10
+      endif
       if(iwme.eq.0) then
       call hsget(t,ehsc(iic),ehsm(iic),pac(iic),pam(iic),imm,ios)
       if(ios.eq.0) goto 20
@@ -77,7 +105,7 @@ c     the create is exclusive, so exactly one worker makes the pass
       write(8,700)
   700 format(//1x,'projection and hard-sphere pass (MOBIL4) left to',
      ?' another process')
-      ehsm(1)=0.d0
+   10 ehsm(1)=0.d0
       imm=0
 c     the draws of the pass, five per trajectory
    20 if(i5.eq.2) then

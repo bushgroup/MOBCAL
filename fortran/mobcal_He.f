@@ -402,11 +402,13 @@ c     hard-sphere radii: under one MOBIL4 is not called, so it draws
 c     nothing from the generator before MOBIL2, ehsm(1) stays zero and
 c     the SUMMARY prints no block for it. In a divided run whose
 c     directory holds the file hspass-shared one process makes the
-c     pass and the others skip its draws (mobcal_hspass.inc)
+c     pass and the others skip its draws, and in a run whose
+c     directory holds hspass-none no process makes it
+c     (mobcal_hspass.inc)
 c
       ihs=0
-      if(iwtot.gt.0.and.ipot.ne.2) call hsask(ihs)
-      if(ihs.eq.1) call hsdiv(t,ehsc,ehsm,pac,pam,imm)
+      if(ipot.ne.2) call hsask(ihs)
+      if(ihs.gt.0) call hsdiv(ihs,t,ehsc,ehsm,pac,pam,imm)
       if(ipot.ne.2.and.ihs.eq.0) call mobil4(t,inum,inor,ehsc(iic),
      ?ehsm(iic),pac(iic),pam(iic),imm)
       call mobil2(t,itn,inp,imp,tmm(iic),tmc(iic),sdevpc)

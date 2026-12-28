@@ -225,9 +225,9 @@ def test_nitrogen_has_no_pass(tmp_path):
 
 def test_a_serial_run_does_not_reach_the_shared_pass():
     source = (fortran.FORTRAN_DIR / fortran.SOURCE["he"]).read_text(encoding="latin-1")
-    guard = ("      ihs=0\n      if(iwtot.gt.0.and.ipot.ne.2) call hsask(ihs)\n"
-             "      if(ihs.eq.1) call hsdiv(t,ehsc,ehsm,pac,pam,imm)\n"
+    guard = ("      ihs=0\n      if(ipot.ne.2) call hsask(ihs)\n"
+             "      if(ihs.gt.0) call hsdiv(ihs,t,ehsc,ehsm,pac,pam,imm)\n"
              "      if(ipot.ne.2.and.ihs.eq.0) call mobil4(t,inum,inor,ehsc(iic),\n"
              "     ?ehsm(iic),pac(iic),pam(iic),imm)\n      call mobil2(")
-    assert source.count(guard) == 1 and source.count("ihs") == 4
+    assert source.count(guard) == 1 and source.count("ihs") == 5
     assert source.count("call hsdiv") == source.count("call hsask") == 1
