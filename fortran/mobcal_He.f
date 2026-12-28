@@ -400,10 +400,15 @@ c     the projection and hard-sphere pass, MOBIL4, goes with an element
 c     table. An exp-6 table (ipot = 2, mobcal_ljread.inc) has no
 c     hard-sphere radii: under one MOBIL4 is not called, so it draws
 c     nothing from the generator before MOBIL2, ehsm(1) stays zero and
-c     the SUMMARY prints no block for it
+c     the SUMMARY prints no block for it. In a divided run whose
+c     directory holds the file hspass-shared one process makes the
+c     pass and the others skip its draws (mobcal_hspass.inc)
 c
-      if(ipot.ne.2) call mobil4(t,inum,inor,ehsc(iic),ehsm(iic),
-     ?pac(iic),pam(iic),imm)
+      ihs=0
+      if(iwtot.gt.0.and.ipot.ne.2) call hsask(ihs)
+      if(ihs.eq.1) call hsdiv(t,ehsc,ehsm,pac,pam,imm)
+      if(ipot.ne.2.and.ihs.eq.0) call mobil4(t,inum,inor,ehsc(iic),
+     ?ehsm(iic),pac(iic),pam(iic),imm)
       call mobil2(t,itn,inp,imp,tmm(iic),tmc(iic),sdevpc)
 c
       if(imm.lt.immmin) immmin=imm
@@ -2114,7 +2119,8 @@ c     approximation and the exact hard spheres scattering model. Adapted
 c     from code written by Alexandre Shvartsburg.
 c
       implicit double precision (a-h,m-z)
-      dimension cof(-1:100),crof(100)
+      dimension cof(-1:100)
+      common/hsordr/crof(100)
       include 'mobcal_arrays.inc'
       common/printswitch/ip,it,iu1,iu2,iu3,iv,im2,im4,igs
       common/constants/mu,ro,eo,pi,cang,ro2,dipol,emax,m1,m2,
@@ -2844,3 +2850,4 @@ c
       include 'mobcal_settings.inc'
       include 'mobcal_b2max.inc'
       include 'mobcal_chunk.inc'
+      include 'mobcal_hspass.inc'
