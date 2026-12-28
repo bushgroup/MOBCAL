@@ -51,7 +51,8 @@ rests on choline, carbon globules of 30 to 300 atoms and protein ions of 433, 1,
 atoms (4+, 5+ and 12+); nitrogen on choline and the two smaller protein ions. Between points
 the model interpolates on log-log axes and beyond them, past 5,220 atoms in helium and 1,236 in
 nitrogen, extrapolates with the end slope; a gas with fewer points borrows helium's slopes. In
-helium ``PROJECTION_SHARE`` of the prologue scales with ``inum``.
+helium ``PROJECTION_SHARE`` of the prologue scales with ``inum``, and a run that leaves the pass
+out (``mobcal.run.Job.tm_only``) does not pay that share.
 
 The curve reads atoms only, so one curve per gas costs every input, whatever its charge. In
 helium the protein ions sit near the globules and every point predicted from the others is
@@ -168,6 +169,8 @@ PROLOGUE_WORK = {
            "processes of a divided run share"),
 }
 PROLOGUE_WORK |= {g + EXP6: PROLOGUE_WORK["n2"] for g in ("he", "n2")}  # no projection pass
+TM_ONLY = "-tm"  # after helium's key, a run that leaves the pass out (Job.skips_pass)
+PROLOGUE_WORK["he" + TM_ONLY] = PROLOGUE_WORK["n2"]
 
 IN_ORDER, BALANCED, THROUGHPUT = "in-order", "balanced", "throughput"
 MODES = (IN_ORDER, BALANCED, THROUGHPUT)
@@ -279,12 +282,14 @@ def slowest(gas: str, atoms: int) -> float:
 
 
 def cost(atoms: int, sets: int, gas: str, settings: Settings = DEFAULTS,
-         exp6: bool = False) -> Cost:
+         exp6: bool = False, tm_only: bool = False) -> Cost:
+    """The cost of a run on an input of that size; ``tm_only``, without the projection pass."""
     gas = model_of(gas, exp6)
     prologue = search = _curve(gas, 1, atoms)
     if gas == "he":
         search = (1 - PROJECTION_SHARE) * prologue
-        prologue = search + PROJECTION_SHARE * prologue * settings.inum / DEFAULTS.inum
+        inum = 0 if tm_only else settings.inum
+        prologue = search + PROJECTION_SHARE * prologue * inum / DEFAULTS.inum
     if search < SHARE_MIN:  # each process makes its own, which the prologue paid twice covers
         search = 0.0
     tau = _curve(gas, 2, atoms)
@@ -302,7 +307,8 @@ def job_cost(job: Job, sizes: dict | None = None) -> Cost | None:
         except (OSError, MfjError, IonError):
             sizes[job.input] = None
     size = sizes[job.input]
-    return None if size is None else cost(*size, job.gas, job.settings, job.exp6)
+    return None if size is None else cost(*size, job.gas, job.settings, job.exp6,
+                                            job.skips_pass)
 
 
 @dataclass(frozen=True)
@@ -314,7 +320,7 @@ class Plan:
     seconds: float  # the batch's estimated wall
     prologue: float  # the longest any process of the batch spends before its first trajectory
     mode: str | None = None  # the mode that chose the allocation; None when set by hand
-    prologue_gas: str = "he"  # the gas, as model_of has it, of the job with that prologue
+    prologue_gas: str = "he"  # the PROLOGUE_WORK key of the job with that prologue
 
     @property
     def processes(self) -> int:
@@ -342,7 +348,8 @@ def plan(jobs: Sequence[Job], workers: int, cpus: int | None = None,
     walls = tuple(None if c is None else c.wall(j.split, chunk_part(j, c, j.split))
                   for j, c in zip(jobs, costs, strict=True))
     seconds = _makespan([w or 0.0 for w in walls], workers)
-    prologue, gas = max(((c.before(j.split), model_of(j.gas, j.exp6))
+    prologue, gas = max(((c.before(j.split), model_of(j.gas, j.exp6)
+                          + (TM_ONLY if j.skips_pass else ""))
                          for j, c in zip(jobs, costs, strict=True) if c is not None),
                         default=(0.0, "he"))
     return Plan(tuple(jobs), workers, cpus or cores(), walls, seconds, prologue,

@@ -61,6 +61,39 @@ trajectories per coordinate set, 400,000 in 2012. `inum` and `inor` govern the h
 in helium alone: the nitrogen program does not call it, nor does the helium program under `2018-he`,
 and each then reads and records the two values without using them.
 
+## The trajectory method alone
+
+A helium run makes the projection and hard-sphere pass before its first trajectory of the
+trajectory method, and the time of the pass follows `inum` and the size of the ion, whatever the
+number of trajectories that come after it. To leave the pass out, give `--tm-only`, or check
+**Trajectory method only (no PA or EHS)** under Advanced in the window:
+
+```
+mobcal run choline.mfj --tm-only
+```
+
+The run then reports the trajectory-method cross section (TM) alone, with every digit of the value
+it has beside the other two. The program moves the random number stream past the numbers the pass
+would have drawn, five for each of its `inum` trajectories, so each trajectory of the trajectory
+method starts as it does after the pass, and the test suite holds the two outputs to each other
+line by line. For this reason `inum` still matters to a run without the pass: another value starts
+the trajectory method elsewhere in the stream and gives another sample.
+
+The setting is worth using where a conformer has few trajectories. On one 40-core workstation
+(Windows 11, MSYS2 gfortran 16.2.0, December 2026), a 433-atom protein ion took 74 s with the pass
+and 48 s without it for 8,000 trajectories as one process, and 34 s and 18 s for 32,000 trajectories
+among 36 processes. At the 2012 counts, i.e., 400,000 trajectories, it took 84 s and 82 s among 36
+processes, because one process makes the pass while the others integrate trajectories ([Divided
+runs](large-ions.md#divided-runs)). The projection approximation (PA) and the exact hard-sphere
+method (EHS) are the quick check on a structure, and a run without the pass gives them up. To have
+them later, run the ion again.
+
+The setting is no part of a method, since the potential, the element table, and the TM value are
+those of the method either way. The name of the run directory ends in `-tm`, so that a run without
+the pass never replaces one with it, and the output, `record.json`, and the result file say that
+the pass was not made. Nitrogen and the exp-6 potential have no such pass, and there the setting
+changes nothing.
+
 ## The bounds
 
 The programs refuse a `settings.tab` whose values the 2012 arrays or output formats cannot

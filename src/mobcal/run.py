@@ -21,6 +21,10 @@ counts), the 2012 values unless the job says otherwise. The run directory's name
 for any other file), and each
 setting that differs from 2012 (``-t298-imp25``), so the same input and seed under another
 method never share a directory, and one results folder can hold a whole study.
+A job with ``tm_only`` leaves out the projection and hard-sphere pass of a helium run on an
+element table and reports ``TM`` alone, to the digit the value it has beside ``PA`` and ``EHS``
+(``Job.skips_pass``; its directory's name ends in ``-tm``). Where the program makes no such pass,
+in nitrogen and on an exp-6 table, ``tm_only`` changes nothing.
 ``run_one`` checks the table (``mobcal.parameters``) and gives the job the directory
 ``<out_dir>/<name>/`` holding the ``.mfj`` the program reads (``stage``: a ``.mfj`` input
 copied as it is, an ion file's written for the job's table, which gives each element its key;
@@ -190,6 +194,7 @@ SEARCH_MARKER = "b2max-shared"  # the file there that tells the processes to sha
 SEARCH_MODES = ("auto", "shared", "own")
 PASS_GLOB = "hspass-*"  # the projection and hard-sphere pass one worker makes for the run, there
 PASS_MARKER = "hspass-shared"  # the file there that tells the processes to make it once
+PASS_NONE = "hspass-none"  # the file there, a serial run's too, that says no process makes it
 # Whether a split helium run on an element table makes that pass once per coordinate set
 # (Job.projection): one worker for all, or each process its own.
 PROJECTION_MODES = ("once", "own")
@@ -244,6 +249,9 @@ class Job:
     # whether one worker of a split helium run makes the projection and hard-sphere pass for all
     # its processes (PROJECTION_MODES); it moves time and no number
     projection: str = field(default="once", compare=False)
+    # whether a helium run on an element table leaves that pass out and reports TM alone
+    # (skips_pass). It moves no number, but it does change what is reported, so it is compared
+    tm_only: bool = False
     # whether a claimed split run's workers take each block in chunks of its trajectories, and
     # of how many: "auto", where the estimate puts the costliest block above the even share, at
     # the size it gives (mobcal.estimate.chunk_size); 0, whole blocks; or a size. It moves time
@@ -339,7 +347,18 @@ class Job:
             return self.name
         rng = "" if self.generator == DEFAULT_RNG else f"-{self.generator}"
         return (f"{ion.stem(self.input)}-{self.gas}-{self.seed}{rng}{self.table_tag}"
-                f"{self.settings.suffix()}")
+                f"{self.settings.suffix()}{'-tm' if self.skips_pass else ''}")
+
+    @property
+    def has_pass(self) -> bool:
+        """Whether the program makes the projection and hard-sphere pass for such a job unless
+        told not to: helium on an element table."""
+        return self.gas == "he" and not self.exp6
+
+    @property
+    def skips_pass(self) -> bool:
+        """Whether ``tm_only`` has an effect: the run would make the pass, and does not."""
+        return self.tm_only and self.has_pass
 
     @property
     def run_dir(self) -> Path:
@@ -427,7 +446,7 @@ class Result:
         return {"name": j.label, "input": str(j.input), "gas": j.gas, "seed": j.seed,
                 "rng": j.generator, "method": j.method, "method_file": j.method_file,
                 "split": j.split,
-                "settings": j.settings.record(),
+                "settings": j.settings.record(), "tm_only": j.tm_only,
                 "status": self.status,
                 "message": self.message, "returncode": self.returncode,
                 "seconds": round(self.seconds, 2), "output": str(self.output or ""),
@@ -574,7 +593,8 @@ def from_record(doc: dict, run_dir: Path) -> dict:
             "seed": doc["mobcal_in"]["seed"], "rng": doc["mobcal_in"]["generator"],
             "method": methods.record_method(doc), "method_file": doc.get("method_file"),
             "split": doc["mobcal_in"]["split"],
-            "settings": doc["settings"], "status": doc["status"], "message": doc["message"],
+            "settings": doc["settings"], "tm_only": doc.get("tm_only", False),
+            "status": doc["status"], "message": doc["message"],
             "returncode": doc["returncode"], "seconds": doc["seconds"],
             "output": str(out) if out.is_file() else "",
             "cross_sections": doc["cross_sections"], "conformers": doc["conformers"],
@@ -734,7 +754,8 @@ def _prepare(job: Job, d: Path, split: tuple[int, int] | None, pset: tables.Tabl
     ``mobcal.in`` written, the element table and the settings rendered, and any output, record,
     block file, claim file, b2max search file or projection pass file of an earlier run removed, so
     that nothing stale is ever read as this run's (a stale claim would keep a block from every
-    worker, or a step of the search or the pass from being shared)."""
+    worker, or a step of the search or the pass from being shared). A run that leaves the pass
+    out has ``PASS_NONE`` written in its own directory, where every process looks for it."""
     d.mkdir(parents=True, exist_ok=True)
     (d / OUTPUT_NAME).unlink(missing_ok=True)
     (d / RECORD_JSON).unlink(missing_ok=True)
@@ -749,6 +770,9 @@ def _prepare(job: Job, d: Path, split: tuple[int, int] | None, pset: tables.Tabl
     InFile(job.staged, OUTPUT_NAME, job.seed, split, job.generator, dealing).write(d)
     pset.render(d)
     job.settings.render(d)
+    if job.skips_pass and d == job.run_dir:
+        (d / PASS_NONE).write_text("no process of this run makes the projection pass\n",
+                                   encoding="ascii", newline="\n")
 
 
 def _start(command: Sequence[str], d: Path, running: Stop | None) -> subprocess.Popen:
@@ -1009,17 +1033,21 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
 def passes_once(job: Job) -> bool:
     """Whether one worker of a split run makes the projection and hard-sphere pass for all its
     processes: every split helium run on an element table, unless ``Job.projection`` is
-    ``own``. Nitrogen and an exp-6 table have no such pass."""
-    return bool(job.split) and job.gas == "he" and not job.exp6 and job.projection == "once"
+    ``own`` or ``Job.tm_only`` leaves the pass out. Nitrogen and an exp-6 table have no such
+    pass."""
+    return (bool(job.split) and job.has_pass and not job.skips_pass
+            and job.projection == "once")
 
 
 def projection_of(gas: str, run_dir: Path, coordinate_sets: int) -> list[int] | str | None:
     """Who made the projection and hard-sphere pass of a split run that has ended, for its
     record: per coordinate set the worker whose result the combining run read, 0 where it found
-    none and made the pass itself; ``own`` where every process made it; None for a run with no
-    such pass."""
+    none and made the pass itself; ``own`` where every process made it; ``skipped`` where none
+    did (``Job.tm_only``); None for a run with no such pass."""
     if gas != "he" or any("MOBCAL-EXP6" in s for s in _lines(run_dir / parameters.RENDERED)[:1]):
         return None
+    if (run_dir / PASS_NONE).is_file():
+        return "skipped"
     if not (run_dir / PASS_MARKER).is_file():
         return "own"
     makers = []
@@ -1329,7 +1357,9 @@ def _write_record(r: Result, command: list[str], staged: Staged, started: dt.dat
     that program does not check and ran all the same (``MOBCAL_BIN_DIR``).
 
     ``extra`` adds a split run's ``split`` block (``harvest_split``) and ``scratch`` block (the
-    mode; ``clear_scratch`` adds what it removed). ``lost_trajectories`` is the result file's
+    mode; ``clear_scratch`` adds what it removed). ``tm_only`` is what the job asked, and
+    ``projection_pass`` what came of it: ``made``, ``skipped``, or ``none`` where the program
+    has no such pass, in nitrogen and on an exp-6 table. ``lost_trajectories`` is the result file's
     (``lost_trajectories``). Returns the path and the document."""
     j, mfj = r.job, staged.mfj
     inp = {"path": str(j.input), "staged_name": j.staged, "sha256": staged.sha256,
@@ -1351,6 +1381,9 @@ def _write_record(r: Result, command: list[str], staged: Staged, started: dt.dat
         "method_file": j.method_file,
         "parameters": r.parameters,
         "settings": j.settings.record(),
+        "tm_only": j.tm_only,
+        "projection_pass": ("none" if not j.has_pass else
+                            "skipped" if j.skips_pass else "made"),
         "started": started.isoformat(timespec="seconds"),
         "seconds": round(r.seconds, 2),
         "returncode": r.returncode,
@@ -1542,6 +1575,8 @@ def result_document(r: Result, staged: Staged, record: dict,
             "generator": j.generator,
             "split": j.split,
             "settings": {k: st[k] for k in settings.NAMES},
+            # only where the pass was left out, so any other run's file is what it was
+            **({"tm_only": True} if j.skips_pass else {}),
             "parameters": {"name": pset.get("name"), "sha256": pset.get("sha256"),
                            "shipped": pset.get("shipped")},
             "staged_input": {"name": j.staged, "sha256": staged.staged_sha256},

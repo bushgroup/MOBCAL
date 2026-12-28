@@ -124,6 +124,14 @@ SHARED = {
         "helium program alone makes, and not under the exp-6 potential."),
     "inor": Description(
         "The most reflections followed per trajectory of the exact hard-sphere pass."),
+    "tm_only": Description(
+        "Leaves out the projection-approximation and exact hard-sphere pass, so that a helium run "
+        "reports the trajectory-method cross section (TM) alone, with the value it has beside the "
+        "other two (PA and EHS). It saves the time of the pass, which matters where a conformer "
+        "has few trajectories. PA and EHS then need another run.",
+        cli="The name of the run directory ends in -tm. Nitrogen and the exp-6 potential have no "
+            "such pass, and there the option changes nothing.",
+        window="Nitrogen and the exp-6 potential have no such pass."),
     "mode": Description(
         "How a batch of more runs than fit at once uses the cores. Finish in order "
         "runs one at a time, divided among every core it can use, so runs complete one after "
@@ -197,8 +205,8 @@ WINDOW = {
                    "fills the fields from it.",
     "save_method": "Writes the gas, the element table, the generator, and the six run "
                    "settings to a method file, and adds it to the Method list.",
-    "advanced": "Shows the generator, the five sampling counts, and how the batch uses the "
-                "cores.",
+    "advanced": "Shows the generator, the five sampling counts, whether to calculate TM alone, "
+                "and how the batch uses the cores.",
     "auto_cores": f"When checked, the batch {AUTO_RULE}. Unchecked, the two fields below set "
                   "it.",
     "add_files": "Adds ion files and .mfj files, or imports ORCA outputs, Gaussian outputs, "
@@ -252,9 +260,9 @@ COLUMNS = {
         "TM (Å²)": "The trajectory-method cross section, the mean ± s.d. over seeds when there "
                    "are several.",
         "PA (Å²)": "The projection-approximation cross section, calculated in helium alone, and "
-                   "not under the exp-6 potential.",
+                   "not under the exp-6 potential or for the trajectory method only.",
         "EHS (Å²)": "The exact hard-sphere cross section, calculated in helium alone, and not "
-                    "under the exp-6 potential.",
+                    "under the exp-6 potential or for the trajectory method only.",
         "Status": "ok, or how many of the seeds failed or were stopped; for a failed run, the "
                   "cell tooltip gives the reason, and for one that lost trajectories in the "
                   "Monte Carlo, their number.",

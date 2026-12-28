@@ -658,7 +658,7 @@ def text(records: list[dict]) -> str:
         s = d["settings"]
         key = (d["binary"]["gas"], record_method(d), d["parameters"]["name"],
                d["parameters"]["sha256"], exp6(d), d["mobcal_in"]["generator"],
-               *(s[k] for k in settings.NAMES))
+               *(s[k] for k in settings.NAMES), d.get("projection_pass") == "skipped")
         groups.setdefault(key, []).append(d)
 
     gases = sorted({k[0] for k in groups}, key=list(_GAS_WORD).index)
@@ -679,7 +679,7 @@ def text(records: list[dict]) -> str:
                 [f"{s} for {n[s]} {'ion file' if n[s] == 1 else 'ion files'}"
                  for s in inputs]) + ".")
     for key, docs in groups.items():
-        gas, method, table, sha, mmff94, generator, t, imp, itn, inp, inum, inor = key
+        gas, method, table, sha, mmff94, generator, t, imp, itn, inp, inum, inor, tm_only = key
         what = {f"2012-{gas}": "the method of the MOBCAL 2012 release",
                 f"2012-philox-{gas}": "the method of the MOBCAL 2012 release with its random "
                                       "number generator replaced",
@@ -697,7 +697,7 @@ def text(records: list[dict]) -> str:
             model = ["mesleh1996", "shvartsburg1996"] if old else ["campuzano2012"]
             source = f"the {table} element table ({_cite(model, order)})"
         gen, gen_refs = _GENERATOR[generator]
-        hs = ("" if gas != "he" or mmff94 else
+        hs = ("" if gas != "he" or mmff94 or tm_only else
               f", and {inum:,} trajectories with {inor} reflections each for the projection "
               f"approximation and exact hard-sphere scattering")
         seeds = sorted({d["mobcal_in"]["seed"] for d in docs})

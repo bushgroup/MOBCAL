@@ -235,6 +235,27 @@ def test_keep_the_ion_sets_the_result_files_ion_as_the_command_line_does(window)
     assert b.result_ion == by_cli.result_ion == "reference"
     assert {j.result_ion for j in b.jobs()} == {"reference"}
 
+
+def test_trajectory_method_only_as_the_command_line_does(window):
+    w = window
+    w.inputs.add_paths([CHOLINE])
+    assert not w.tm_only.isChecked() and w.tm_only.isEnabled() and not w.form_batch().tm_only
+    assert w.tm_only.toolTip() == tip(options.tooltip("tm_only"))
+    w.tm_only.setChecked(True)
+    b = w.form_batch()
+    by_cli = cli.batch_from_args(cli.parser().parse_args(
+        ["run", str(CHOLINE), "--tm-only", "--out", w.out_edit.text()]))
+    assert b.tm_only and by_cli.tm_only and all(j.skips_pass for j in b.jobs())
+    assert [j.label for j in b.jobs()] == [j.label for j in by_cli.jobs()]
+    assert w.method_now() == "2012-philox-he"  # not a field of the method
+    assert ", TM only:" in w._describe(b)
+    # no such pass in nitrogen or under the exp-6 potential: greyed out, and kept for helium
+    for method in ("2012-n2", "2018-he"):
+        w.apply_method(method)
+        assert not w.tm_only.isEnabled() and not w.form_batch().tm_only
+    w.apply_method("2012-he")
+    assert w.tm_only.isEnabled() and w.form_batch().tm_only
+
 # --- method files -------------------------------------------------------------------------
 
 def test_save_method_writes_the_fields_and_load_method_adds_the_file(window, qtbot, tmp_path):

@@ -56,8 +56,8 @@ usage: mobcal run [-h] [--method KEY|PATH] [--seeds N[,N...]] [--rng {philox,ran
                   [--workers N] [--split W|auto] [--mode {in-order,balanced,throughput}]
                   [--dealing {static,claimed}] [--parameters PATH|NAME] [--out DIR]
                   [--skip-done] [--scratch {delete,zip,keep}]
-                  [--result-ion {embed,reference}] [--temperature T] [--imp N] [--itn N]
-                  [--inp N] [--inum N] [--inor N]
+                  [--result-ion {embed,reference}] [--tm-only] [--temperature T]
+                  [--imp N] [--itn N] [--inp N] [--inum N] [--inor N]
                   INPUT [INPUT ...]
 ```
 
@@ -74,6 +74,7 @@ usage: mobcal run [-h] [--method KEY|PATH] [--seeds N[,N...]] [--rng {philox,ran
 - `--skip-done`: Leave out the runs the results folder already holds complete.
 - `--scratch {delete,zip,keep}`: What a divided run that succeeds keeps of the files its processes wrote. Delete removes the folder of each process, the claim files, the block files, each for a whole block or a chunk of one, and the files of the search for b_max that the processes shared, after writing what only those folders held into the record.json of the run. Zip does the same but packs the block files and those of the search into blocks.zip, which unpacked into the run directory lets the program redo the combining step there. Keep leaves every file. A run that fails or is stopped keeps every file whatever this says. delete, zip, or keep. Default: delete.
 - `--result-ion {embed,reference}`: Whether the result file of each run, NAME.result.json, carries the geometries and charges of the ion or names the ion file by its name and SHA-256 alone, to keep result files small when the geometries are kept elsewhere. The method is in every result file either way. embed, which carries the ion, or reference. Default: embed.
+- `--tm-only`: Leaves out the projection-approximation and exact hard-sphere pass, so that a helium run reports the trajectory-method cross section (TM) alone, with the value it has beside the other two (PA and EHS). It saves the time of the pass, which matters where a conformer has few trajectories. PA and EHS then need another run. The name of the run directory ends in -tm. Nitrogen and the exp-6 potential have no such pass, and there the option changes nothing.
 
 ### Run settings
 

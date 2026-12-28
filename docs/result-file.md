@@ -254,7 +254,8 @@ run. Otherwise:
 
 The methods are `PA`, the projection approximation, `EHS`, the exact hard-sphere scattering,
 and `TM`, the trajectory method. The helium program reports all three
-under an element table and `TM` only under an exp-6 table, and the nitrogen program reports `TM`
+under an element table, unless it was told to leave the other two out, and `TM` only under an
+exp-6 table, and the nitrogen program reports `TM`
 only, having no hard-sphere pass. Each cross section is
 `{"value": Ω, "unit": "angstrom^2"}`, with Ω as printed: the program prints five significant
 digits, `6.1075E+01`, and the file holds `61.075`, never a value rounded or extended from it.
@@ -279,6 +280,7 @@ is therefore always 0.
 | `generator` | `"ranlux"` or `"philox"` ([Random numbers](random-numbers.md)) |
 | `split` | W, the processes the calculation was divided among, or `null` for a serial run |
 | `settings` | the six run settings, `temperature`, `imp`, `itn`, `inp`, `inum`, `inor` ([The run settings](settings.md)) |
+| `tm_only` | `true` for a helium run without the projection and hard-sphere pass, whose `PA` and `EHS` are absent by choice ([The trajectory method alone](settings.md#the-trajectory-method-alone)); any other run has no such key |
 | `parameters` | the element table, or the exp-6 table: `name`, `sha256` of the file, `shipped` ([The element tables](parameters.md)) |
 | `staged_input` | `name` and `sha256` of the `.mfj` the program read, as named in the run directory |
 | `files` | the names, within the run directory, of the program output (`output`), the run record (`record`), and the program console output (`console_log`) |
@@ -303,7 +305,7 @@ its output can be searched for `trajectory lost`.
 |---|---|
 | `program_version` | the `program version` line, `junkn.f` in every output |
 | `input_file_name`, `input_label` | the name and label of the input as the program read them |
-| `hard_sphere` | the MOBIL4 pass of the helium program: `trajectories` (inum), `maximum_reflections`, and `minimum_reflections` for several conformers (`null` for one, where the program prints the maximum only); `null` in nitrogen and under `2018-he` |
+| `hard_sphere` | the MOBIL4 pass of the helium program: `trajectories` (inum), `maximum_reflections`, and `minimum_reflections` for several conformers (`null` for one, where the program prints the maximum only); `null` in nitrogen, under `2018-he`, and with `tm_only` |
 | `trajectory_parameters` | `sw1`, `sw2`, `dtsf1`, `dtsf2`, as printed |
 | `inverse_mobilities` | the inverse mobility of each method `cross_sections` names, `{"value": 1/K0, "unit": "V s m^-2"}`: of the average for one conformer, and the `AVGE` row, the inverse of the mean mobility, for several |
 | `asymmetry_parameter` | the structural asymmetry parameter of the one conformer, or the mean over conformers; `null` in nitrogen for several, where the SUMMARY prints none |

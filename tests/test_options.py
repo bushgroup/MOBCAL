@@ -20,6 +20,7 @@ OPTIONS = {
     "mode": ("run", "mode"),
     "dealing": ("run", "dealing"), "out": ("run", "out"), "charges": ("import", "charges"),
     "net_charge": ("import", "net_charge"), "result_ion": ("run", "result_ion"),
+    "tm_only": ("run", "tm_only"),
 }
 
 

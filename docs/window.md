@@ -108,7 +108,10 @@ seed](random-numbers.md#the-seed)). With several seeds, each cross section is sh
 and the sample standard deviation over them.
 
 Advanced, which opens at its arrow, holds the generator ([Random numbers](random-numbers.md)), the
-five sampling counts ([The run settings](settings.md)), and how the batch uses the cores.
+five sampling counts ([The run settings](settings.md)), the check box **Trajectory method only (no
+PA or EHS)**, and how the batch uses the cores. The check box leaves the projection and hard-sphere
+pass out of helium runs ([The trajectory method
+alone](settings.md#the-trajectory-method-alone)), and is greyed out for a method without that pass.
 
 ## How a batch uses the cores, and the estimate
 
@@ -207,7 +210,7 @@ there.
 ## Results
 
 The table has one row for each ion in each gas: the trajectory-method cross section and, in helium
-except under **MOBCAL 2018 (He)**, the projection-approximation and exact hard-sphere values, in Å², each the mean ± s.d. over seeds;
+except under **MOBCAL 2018 (He)** or for the trajectory method only, the projection-approximation and exact hard-sphere values, in Å², each the mean ± s.d. over seeds;
 the status, whose tooltip gives the reason the program gave for a failed run; and the time the
 program took, summed over the seeds. The status "ok, trajectories lost" marks a completed run in
 which the program abandoned trajectories of the Monte Carlo at its step limit, and its tooltip gives

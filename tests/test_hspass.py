@@ -12,11 +12,16 @@ under both generators and both dealings, at 3 and 12 processes, with two coordin
 with the b2max search shared and the blocks in chunks; a worker that stopped holding the pass, a
 result of another calculation and a result cut short, in each of which the combining run makes
 the pass itself; and an exp-6 table and nitrogen, which have no pass.
+
+Where the directory holds ``hspass-none`` (``Job.tm_only``) no process makes the pass, a serial run
+included, and the output is the output with the pass but for the pass: ``without_the_pass`` takes
+it out of the one, and what is left is the other, line for line.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -25,8 +30,18 @@ import pytest
 import gate
 from mobcal import fortran
 from mobcal.io.outfile import OutFile
-from mobcal.parameters import exp6
-from mobcal.run import OUTPUT_NAME, PASS_MARKER, Job, passes_once, run_many, run_one
+from mobcal.parameters import exp6, tables
+from mobcal.run import (
+    OUTPUT_NAME,
+    PASS_MARKER,
+    PASS_NONE,
+    Job,
+    _prepare,
+    passes_once,
+    run_many,
+    run_one,
+    stage,
+)
 from mobcal.settings import DEFAULTS
 from test_b2max_divided import _by_hand, _stage, prologue, with_the_pass_left
 from test_split import failed_count, shared
@@ -35,6 +50,7 @@ SMALL = DEFAULTS.replace(itn=2, inp=10, imp=50, inum=1000)
 SEED = 5013489
 MARKER = (PASS_MARKER, b"")
 LEFT = " projection and hard-sphere pass (MOBIL4) left to another process"
+NOT_MADE = " projection and hard-sphere pass (MOBIL4) not made"
 RESULT = "hspass-001.dat"
 
 
@@ -231,3 +247,107 @@ def test_a_serial_run_does_not_reach_the_shared_pass():
              "     ?ehsm(iic),pac(iic),pam(iic),imm)\n      call mobil2(")
     assert source.count(guard) == 1 and source.count("ihs") == 5
     assert source.count("call hsdiv") == source.count("call hsask") == 1
+    # without hspass-none a run with no fourth record leaves HSASK with ihs = 0
+    include = (fortran.FORTRAN_DIR / "mobcal_hspass.inc").read_text(encoding="latin-1")
+    assert include.count("      ihs=0\n      if(iwtot.eq.0) return\n") == 1
+
+
+# --- no process makes the pass ------------------------------------------------------------
+
+HS = " mobility calculation by MOBIL4 (HS scattering)"
+
+
+def without_the_pass(lines: list[str]) -> list[str]:
+    """An output with its pass taken out: the section of each coordinate set, from MOBIL4's
+    header (a later set prints none, and opens with its PA mobility) to the EHS cross section,
+    replaced by the line a process prints that does not make the pass; and the block of the
+    SUMMARY, from the blank line above its header to the one above MOBIL2's."""
+    end = lines.index(" SUMMARY")
+    out, i = [], 0
+    while i < end:
+        if lines[i] == HS or lines[i].startswith(" average PA mobility ="):
+            while not lines[i].startswith(" average EHS cross section ="):
+                i += 1
+            while out[-1] == "":
+                out.pop()
+            out += ["", "", NOT_MADE]
+        else:
+            out.append(lines[i])
+        i += 1
+    block = lines.index(HS, end) - 1
+    after = lines.index(" mobility calculation by MOBIL2 (trajectory method)", end) - 1
+    return [*out, *lines[end:block], *lines[after:]]
+
+
+@pytest.mark.parametrize("table", ["2012", "2000"])
+@pytest.mark.parametrize("sets", [1, 2])
+@pytest.mark.parametrize("generator", ["philox", "ranlux"])
+def test_tm_only_is_the_run_with_the_pass_but_for_the_pass(pool, tmp_path, generator, sets,
+                                                          table):
+    ion = gate.CHOLINE if sets == 1 else two_sets(tmp_path / "two.mfj")
+    kw = dict(settings=SMALL, generator=generator, parameters=tables.path_for(table, "he"))
+    jobs = [Job(ion, "he", SEED, tmp_path, name="with", **kw),
+            Job(ion, "he", SEED, tmp_path, name="serial", tm_only=True, **kw),
+            *(Job(ion, "he", SEED, tmp_path, name=dealing, tm_only=True, split=3, dealing=dealing,
+                  scratch="keep", **kw) for dealing in ("claimed", "static"))]
+    full, serial, *divided = run_many(jobs, workers=4, launcher=pool.launcher).results
+    for r in (full, serial, *divided):
+        assert r.ok, r.message
+    alone = OutFile.read(serial.output)
+    assert alone.lines == without_the_pass(OutFile.read(full.output).lines)
+    assert alone.lines.count(NOT_MADE) == sets
+    assert "Infinity" not in alone.text and "NaN" not in alone.text
+    assert set(full.cross_sections) == {"PA", "EHS", "TM"}
+    assert serial.cross_sections == {"TM": full.cross_sections["TM"]}
+    assert serial.conformers == [{"TM": c["TM"]} for c in full.conformers]
+    for r in divided:
+        o, d = OutFile.read(r.output), r.job.run_dir
+        assert shared(o.lines) == shared(alone.lines)
+        assert r.conformers == serial.conformers
+        assert {p.name for p in d.glob("hspass-*")} == {PASS_NONE}  # nothing claimed or left
+        record = json.loads((d / "record.json").read_text(encoding="utf-8"))
+        assert record["split"]["projection"] == record["projection_pass"] == "skipped"
+        for w in (1, 2, 3):
+            worker = OutFile.read(r.job.worker_dir(w) / OUTPUT_NAME)
+            assert worker.lines.count(NOT_MADE) == sets and LEFT not in worker.lines
+            assert HS not in worker.lines and "Infinity" not in worker.text
+
+
+def test_hspass_none_goes_before_hspass_shared(pool, tmp_path):
+    d = tmp_path / "run"
+    codes, rc = _by_hand(pool.binaries["he"], d, gate.CHOLINE, 2, [MARKER, (PASS_NONE, b"")],
+                         share=False)
+    assert codes == [0, 0] and rc == 0
+    assert {p.name for p in d.glob("hspass-*")} == {PASS_MARKER, PASS_NONE}
+    o = OutFile.read(d / OUTPUT_NAME)
+    assert NOT_MADE in o.lines and set(o.cross_sections) == {"TM"}
+
+
+def test_tm_only_changes_nothing_under_an_exp6_table(pool, tmp_path):
+    # the driver writes no hspass-none, and the program does not look for one put there by hand
+    a, b = run_many([Job(gate.CHOLINE_2018, "he", SEED, tmp_path, name=f"tm_only-{on}",
+                         settings=SMALL, parameters=exp6.shipped_path("he"), tm_only=on)
+                     for on in (False, True)], workers=2, launcher=pool.launcher).results
+    assert a.ok and b.ok, (a.message, b.message)
+    assert text(a.output) == text(b.output)
+    assert not list(b.job.run_dir.glob("hspass-*"))
+    record = json.loads((b.job.run_dir / "record.json").read_text(encoding="utf-8"))
+    assert record["tm_only"] is True and record["projection_pass"] == "none"
+    d = tmp_path / "by-hand"
+    shutil.copytree(b.job.run_dir, d)
+    (d / OUTPUT_NAME).unlink()
+    (d / PASS_NONE).write_bytes(b"")
+    subprocess.run([str(pool.binaries["he"])], cwd=d, check=True, timeout=600,
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    assert text(d / OUTPUT_NAME) == text(a.output)
+
+
+def test_tm_only_changes_nothing_in_nitrogen(tmp_path):
+    # the files the program reads are the same, and it has no pass (test_nitrogen_has_no_pass)
+    staged = []
+    for on in (False, True):
+        job = Job(gate.CHOLINE, "n2", SEED, tmp_path / str(on), tm_only=on)
+        table = job.table()
+        _prepare(job, job.run_dir, None, table, stage(job.input, table))
+        staged.append({p.name: p.read_bytes() for p in job.run_dir.iterdir()})
+    assert staged[0] == staged[1] and len(staged[0]) == 4

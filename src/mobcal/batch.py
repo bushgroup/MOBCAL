@@ -76,6 +76,9 @@ class Batch:
     # whether each result file embeds the ion document or names the file alone; not a field
     # of the calculation. The queue file carries it as an extra key, read as embed when absent.
     result_ion: str = DEFAULT_RESULT_ION
+    # whether helium runs on an element table leave out the projection and hard-sphere pass and
+    # report TM alone (mobcal.run.Job.tm_only); not the method's. An extra key too, absent: no.
+    tm_only: bool = False
     # the method, read once when the batch is made
     loaded: methods.Method = field(default=None, init=False, compare=False, repr=False)
 
@@ -155,7 +158,7 @@ class Batch:
                                self.resolved_settings, self.table())
         return [Job(p, gas, s, self.out_dir, parameters=table, generator=gen, settings=st,
                     dealing=self.dealing or DEFAULT_DEALING, method_from=self.loaded,
-                    result_ion=self.result_ion)
+                    result_ion=self.result_ion, tm_only=self.tm_only)
                 for p in self.inputs for s in self.seeds]
 
     def to_run(self) -> list[Job]:
@@ -218,6 +221,7 @@ class Batch:
                 "settings": None if st is None else st.values(),
                 "split": self.split, "dealing": self.dealing, "workers": self.workers,
                 "skip_done": self.skip_done, "result_ion": self.result_ion,
+                "tm_only": self.tm_only,
                 "remaining": None if self.remaining is None else list(self.remaining)}
 
     @classmethod
@@ -255,7 +259,8 @@ def from_entry(doc: dict) -> list[Batch]:
                       generator=doc.get("generator"), settings=st,
                       split=doc.get("split", AUTO), dealing=doc.get("dealing"),
                       workers=doc.get("workers"), skip_done=bool(doc.get("skip_done", False)),
-                      result_ion=doc.get("result_ion", DEFAULT_RESULT_ION))
+                      result_ion=doc.get("result_ion", DEFAULT_RESULT_ION),
+                      tm_only=bool(doc.get("tm_only", False)))
         if fmt == 3:
             return [Batch(method=doc["method"], gas=doc.get("gas"),
                           remaining=doc.get("remaining"), **common)]

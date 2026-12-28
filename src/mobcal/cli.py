@@ -15,7 +15,7 @@ executables share one entry script, which picks the command by its own name.
                [--dealing static|claimed] [--out DIR]
                [--skip-done] [--scratch delete|zip|keep] [--result-ion embed|reference]
                [--temperature T]
-               [--imp N] [--itn N] [--inp N] [--inum N] [--inor N]
+               [--imp N] [--itn N] [--inp N] [--inum N] [--inor N] [--tm-only]
     mobcal clean DIR [DIR ...] [--scratch delete|zip] [--apply]
     mobcal methods-text PATH [PATH ...]
     mobcal gui [--check]
@@ -60,7 +60,9 @@ table for the method's gas. ``--parameters NAME`` picks a shipped set by name (`
 Jarrold group's 2000 helium table; ``2018``, the constants of the exp-6 potential;
 ``2012``, the default for each gas, ``mobcal.parameters.tables``). The six single-value options
 (the temperature and the five sampling counts, ``mobcal.settings``) override the method's
-settings value by value; a set of settings to keep is a method file. Its exit status is 1 if
+settings value by value; a set of settings to keep is a method file. ``--tm-only`` leaves the
+projection and hard-sphere pass out of helium runs on an element table, which then report TM
+alone, and changes nothing elsewhere (``mobcal.run.Job.tm_only``). Its exit status is 1 if
 any run failed.
 ``import`` writes an ion file, ``OUT.ion.json`` (``mobcal.io.ion``), from an ORCA or Gaussian
 output or an ``.xyz`` with the charges named by ``--charges`` (refused, listing what the file
@@ -262,6 +264,7 @@ def parser() -> argparse.ArgumentParser:
                         f"Default: {DEFAULT_SCRATCH}.")
     r.add_argument("--result-ion", choices=RESULT_ION_MODES, default=DEFAULT_RESULT_ION,
                    help=options.cli_help("result_ion", DEFAULT_RESULT_ION))
+    r.add_argument("--tm-only", action="store_true", help=options.cli_help("tm_only"))
     s = r.add_argument_group(
         "run settings", "The temperature and the five sampling counts the 2012 programs "
         "compiled in. Without these, every run uses the values of its method: the 2012 values ("
@@ -755,7 +758,7 @@ def batch_from_args(args: argparse.Namespace) -> Batch:
                       seeds=None if args.seeds is None else tuple(args.seeds),
                       parameters=args.parameters, generator=args.rng, settings=st,
                       split=args.split, workers=args.workers, dealing=args.dealing,
-                      result_ion=args.result_ion)
+                      result_ion=args.result_ion, tm_only=args.tm_only)
         batch.jobs()
     except (BatchError, ValueError) as e:
         raise UsageError(str(e)) from None
@@ -810,6 +813,7 @@ def _run(args: argparse.Namespace) -> int:
     print(f"method {batch.title()}, generator {gen}"
           + (f", settings {changed}" if changed else ", the 2012 settings")
           + (f", table {args.parameters}" if args.parameters else "")
+          + (", trajectory method only" if any(j.skips_pass for j in jobs) else "")
           + f", binaries from {fortran.binary_dir()}, output under {args.out}/", flush=True)
     print(estimate.describe(plan), flush=True)
 

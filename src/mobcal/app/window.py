@@ -422,6 +422,10 @@ class MainWindow(QMainWindow):
             r, c = 1 + k // 2, (k % 2) * 2
             lay.addWidget(label, r, c)
             lay.addWidget(spin, r, c + 1)
+        self.tm_only = QCheckBox("Trajectory method only (no PA or EHS)")
+        set_tip("tm_only", self.tm_only)
+        self.tm_only.toggled.connect(self.update_estimate)
+        lay.addWidget(self.tm_only, 4, 0, 1, 4)
         self.auto_cores = QCheckBox("Choose how the batch uses the cores")
         self.auto_cores.setChecked(True)
         set_tip("auto_cores", self.auto_cores)
@@ -443,17 +447,17 @@ class MainWindow(QMainWindow):
                                                     self.split_spin.setEnabled(not on),
                                                     self.mode_combo.setEnabled(on),
                                                     self.update_estimate()))
-        lay.addWidget(self.auto_cores, 4, 0, 1, 2)
-        lay.addWidget(self.mode_combo, 4, 2, 1, 2)
+        lay.addWidget(self.auto_cores, 5, 0, 1, 2)
+        lay.addWidget(self.mode_combo, 5, 2, 1, 2)
         for c, (text, key, spin) in enumerate((("Runs at once", "workers", self.workers_spin),
                                                ("Processes per run", "split", self.split_spin))):
             label = QLabel(text)
             set_tip(key, spin, label)
-            lay.addWidget(label, 5, 2 * c)
-            lay.addWidget(spin, 5, 2 * c + 1)
+            lay.addWidget(label, 6, 2 * c)
+            lay.addWidget(spin, 6, 2 * c + 1)
         self.cores_label = QLabel()
         self.cores_label.setWordWrap(True)
-        lay.addWidget(self.cores_label, 6, 0, 1, 4)
+        lay.addWidget(self.cores_label, 7, 0, 1, 4)
         return outer
 
     def _folder_box(self) -> QWidget:
@@ -790,13 +794,16 @@ class MainWindow(QMainWindow):
         if not self.auto_cores.isChecked():
             split = self.split_spin.value() if self.split_spin.value() > 1 else None
             workers = self.workers_spin.value()
+        # a check mark left under a method without the pass stands for no choice of its own
+        tm_only = self.tm_only.isChecked() and self.gas == "he" and not self.exp6
         return Batch(tuple(i.run_path(out) for i in self.inputs.items), out, self._from,
                      gas=self.gas,
                      seeds=seeds(self.seeds_spin.value(), self.method_seed or DEFAULT_SEED),
                      parameters=self.table_value(),
                      generator=self.generator_combo.currentData(),
                      settings=self.form_settings(), split=split, workers=workers,
-                     result_ion="embed" if self.keep_ion.isChecked() else "reference")
+                     result_ion="embed" if self.keep_ion.isChecked() else "reference",
+                     tm_only=tm_only)
 
     def _programs(self, gas: str) -> fortran.Programs | None:
         """What the gas's program checks as; None when a launcher of its own runs the batches."""
@@ -812,7 +819,9 @@ class MainWindow(QMainWindow):
 
     def update_estimate(self) -> None:
         self._draw_programs()
-        self.inputs.set_gas(self.gas, self.exp6)
+        exp6 = self.exp6
+        self.inputs.set_gas(self.gas, exp6)
+        self.tm_only.setEnabled(self.gas == "he" and not exp6)
         problems = self.inputs.problems()
         if not self.inputs.items:
             problems = ["add an input"]
@@ -1163,7 +1172,8 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _describe(b: Batch) -> str:
         n = len(b.inputs)
-        return (f"{b.title()}: {n} input{'s' if n != 1 else ''}, "
+        alone = ", TM only" if b.tm_only else ""
+        return (f"{b.title()}{alone}: {n} input{'s' if n != 1 else ''}, "
                 f"{parameters.GAS[b.resolved_gas]}, {len(b.seeds)} "
                 f"seed{'s' if len(b.seeds) != 1 else ''}, to {b.out_dir.name or b.out_dir}")
 

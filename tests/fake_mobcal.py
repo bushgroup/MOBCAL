@@ -51,7 +51,8 @@ has no block file, both print the program's ``chunks of`` line, and ``lazy``, ``
 of the shared search that no other has written, ``STEPS`` of them per coordinate set, under the
 program's names and at its size, with no search in them. Where it holds ``hspass-shared`` a
 helium worker on an element table claims the projection pass of each set and leaves a file
-under the name of its result.
+under the name of its result. Where it holds ``hspass-none`` no process of the run, serial or
+divided, prints ``PA``/``EHS``.
 
 The output mimics the real file's shape where the driver reads it (the SUMMARY labels, the
 ``a30`` padding of the echoed input name, the ``E`` exponents, the multi-set tables) and is a
@@ -211,11 +212,16 @@ def main() -> int:
         return write(out, lines, 3)
 
     sets = int(arg) if mode == "sets" else 1
+    # whether this process prints PA and EHS: not where hspass-none says no process makes the pass
+    has_pass = gas == "he" and not exp6
+    if has_pass and Path(".." if split and split[1] else ".", "hspass-none").is_file():
+        has_pass = False
+        lines += [" projection and hard-sphere pass (MOBIL4) not made"] * sets
     if split is not None:
         total, me = split
         if (Path(".." if me else ".") / SEARCH_MARKER).is_file():
             share_search(Path(".." if me else "."), sets)
-        if me and gas == "he" and not exp6 and Path("../hspass-shared").is_file():
+        if me and has_pass and Path("../hspass-shared").is_file():
             share_pass(sets, me)
         done = read_blocks = empty = 0
         claims = 0
@@ -335,7 +341,7 @@ def main() -> int:
               f" temperature ={e(settings.temperature)}", seed_line]
     if mode == "ok":
         lines.append(f" structural asymmetry parameter ={e(1.2982)}")
-        if gas == "he" and not exp6:
+        if has_pass:
             lines += ["", " mobility calculation by MOBIL4 (HS scattering)", "",
                       f" number of Monte Carlo trajectories ={settings.inum:7d}",
                       f" maximum number of reflections encountered ={4:3d}", "",
@@ -352,7 +358,7 @@ def main() -> int:
         n = sets
         pas, ehss, tms = ([x + i for i in range(1, n + 1)] for x in (pa, ehs, tm))
         asym = [1.2982 + i / 1e4 for i in range(1, n + 1)]
-        if gas == "he" and not exp6:
+        if has_pass:
             lines += ["", " mobility calculation by MOBIL4 (HS scattering)", "",
                       f" number of Monte Carlo trajectories ={settings.inum:7d}", "",
                       f" minimum and maximum number of reflections ={3:3d}  {4:3d}", "", "",

@@ -6,10 +6,11 @@ under the claimed dealing, and a copy in the run directory of every block file t
 run read; where the workers took the blocks in chunks, a claim file and a file per chunk
 instead, and ``block-chunks``, the size; and where the processes shared the b2max search, its
 steps and marker, ``b2max-*``; and where one made the projection pass for all, its result, claim
-and marker, ``hspass-*``. A run of this version removes them itself once its combining
-run succeeds (``Job.scratch``); this module does the same for runs already on disk, written
-before it did (``block-chunks`` and ``b2max-*`` stayed behind for a time), run under ``keep``,
-or whose own removal left a file Windows held open.
+and marker, ``hspass-*`` (the marker alone where the run left the pass out). A run of this
+version removes them itself once its combining run succeeds (``Job.scratch``); this module
+does the same for runs already on disk, written before it did (``block-chunks`` and
+``b2max-*`` stayed behind for a time), run under ``keep``, or whose own removal left a file
+Windows held open.
 
 It acts only on a run directory whose ``record.json`` says ``ok`` and names a split. A run in
 flight has no record (the driver removes it before starting), and a failed, stopped or serial

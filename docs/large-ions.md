@@ -268,7 +268,9 @@ choline in nitrogen among four processes:
 5. In helium, except under the exp-6 potential, make an empty file named `hspass-shared` beside it
    to have one process make the projection and hard-sphere pass for all of them, and leave it there
    for the combining run. Without it each process makes the pass, and the combining run makes it
-   once more. The result is again the same.
+   once more. The result is again the same. For the trajectory method alone, make `hspass-none`
+   there instead: no process then makes the pass ([The trajectory method
+   alone](settings.md#the-trajectory-method-alone)).
 6. To have the processes take the blocks in chunks, make a file named `block-chunks` beside it that
    holds the number of trajectories per chunk, e.g., `250`, and leave it there for the combining
    run. Only a process with the word `claim` takes chunks. They shorten a run whose costliest block

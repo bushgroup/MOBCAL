@@ -262,6 +262,8 @@
       "additionalProperties": false,
       "required": ["generator", "split", "settings", "parameters", "staged_input", "files",
                    "summary"],
+      "if": {"required": ["tm_only"]},
+      "then": {"properties": {"summary": {"properties": {"hard_sphere": {"type": "null"}}}}},
       "properties": {
         "generator": {"enum": ["ranlux", "philox"]},
         "split": {
@@ -281,6 +283,10 @@
             "inum": {"type": "integer", "minimum": 1},
             "inor": {"type": "integer", "minimum": 1}
           }
+        },
+        "tm_only": {
+          "description": "True where a helium run on an element table was told to leave out the projection approximation and exact hard-sphere pass, so that PA and EHS are absent by choice. The key is optional: a run that was not told so does not carry it.",
+          "const": true
         },
         "parameters": {
           "description": "The table of the potential, an element table or an exp-6 one, by its name and the SHA-256 of the file.",
@@ -344,7 +350,7 @@
         "input_file_name": {"type": "string"},
         "input_label": {"type": "string"},
         "hard_sphere": {
-          "description": "The MOBIL4 pass (helium): its trajectories and the reflections counted; null where it was not run (nitrogen, and helium on an exp-6 table).",
+          "description": "The MOBIL4 pass (helium): its trajectories and the reflections counted; null where it was not run (nitrogen, helium on an exp-6 table, and a run with tm_only).",
           "oneOf": [
             {"type": "null"},
             {

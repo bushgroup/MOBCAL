@@ -335,6 +335,7 @@ class Result:
             "method_file": me["file"],
             "parameters": {**mb["parameters"], "form": self.method.table.form},
             "settings": dict(mb["settings"]),
+            "projection_pass": "skipped" if mb.get("tm_only") else None,
             "status": self.status,
         }
 
@@ -517,5 +518,7 @@ def unpack(r: Result, out_dir: Path | str = ".", force: bool = False) -> Unpacke
     rerun += ["--seeds", str(r.seed)]
     if mb["split"] is not None:
         rerun += ["--split", str(mb["split"])]
+    if mb.get("tm_only"):
+        rerun.append("--tm-only")
     return Unpacked(written[0], written[1], ie["converted_from"], staged, tuple(notes),
                     r.seed, tuple(rerun))

@@ -9,7 +9,7 @@ how a failed run is reported, and the summary files.
 ## The name of a run directory
 
 A run directory is named for the calculation, e.g., `Choline-he-5013489`: the name of the input
-without its extension, the gas (`he` or `n2`), and the seed. Three further parts follow, in this
+without its extension, the gas (`he` or `n2`), and the seed. Four further parts follow, in this
 order, each only when it applies:
 
 - `-ranlux`, when the generator is RANLUX;
@@ -17,7 +17,9 @@ order, each only when it applies:
   table, `-exp6` for the shipped exp-6 table of the gas, or, for any other table, `-lj` or `-exp6-`
   and the first eight digits of its SHA-256;
 - each run setting that differs from its 2012 value, in the order temperature, `imp`, `itn`,
-  `inp`, `inum`, `inor`, as in `-t298-imp25`.
+  `inp`, `inum`, `inor`, as in `-t298-imp25`;
+- `-tm` for a helium run without the projection and hard-sphere pass ([The trajectory method
+  alone](settings.md#the-trajectory-method-alone)).
 
 A run of `Choline.mfj` under `--method 2000-he` at the seed 5013486 therefore lands in
 `Choline-he-5013486-ranlux-lj2000-t298-imp25`. The name never carries the method, so the same
@@ -52,7 +54,8 @@ A run as one process leaves eight files in its directory, here for `Choline.mfj`
 | `NAME.result.json` | The result file, where NAME is the name of the run directory ([The result file](result-file.md)). |
 
 The package writes nothing into `mobcal.out`, which is the output of the program as the program
-wrote it. The directory of a run as one process is a complete record of the run: the program
+wrote it. A helium run without the projection and hard-sphere pass has one more file, `hspass-none`,
+which tells the program not to make it. The directory of a run as one process is a complete record of the run: the program
 started again in that directory repeats the calculation.
 
 A divided run that succeeds leaves the same eight files, with the `mobcal.in` of its combining run.
@@ -86,6 +89,7 @@ file is moved, edited, or deleted.
 | `method`, `method_file` | The key of a shipped method, the name of a method file, or `custom`; and for a method file, its path and SHA-256. |
 | `parameters` | The element table: its path (`null` for a table that a method file carried), its name, format, gas, and SHA-256, whether it is a shipped table, and the name of the rendered table. |
 | `settings` | The six values, whether they are the 2012 ones (`default`), the values set over the 2012 ones, by the method or singly (`source`), and the name of the rendered file. |
+| `tm_only`, `projection_pass` | Whether the run was asked for the trajectory method alone, and what came of the projection and hard-sphere pass: `made`, `skipped`, or `none` where the program has no such pass, i.e., in nitrogen or under the exp-6 potential. |
 | `started`, `seconds` | The time the run started, to the second with its offset from UTC, and the seconds the program took. For a divided run the seconds run from the start of its first process to the end of its combining run. |
 | `returncode`, `status`, `message` | The exit status of the program; `ok`, `failed`, or `stopped`; and for a run that is not `ok`, the reason. |
 | `cross_sections`, `conformers` | The cross sections in Å², as the mean over the coordinate sets that the program reports, and the values for each coordinate set. Both are empty for a run that is not `ok`. |
@@ -107,7 +111,7 @@ search for the largest impact parameter once, between them, and `own` when each 
 ([Divided runs](large-ions.md#divided-runs)). `projection` gives for each coordinate set the number
 of the process that made the projection and hard-sphere pass, which is 0 where the combining run
 made it. It is `null` for a run without that pass, i.e., in nitrogen or under the exp-6 potential,
-and `own` for a run in which every process made it. `diagnostics` gives each energy-conservation
+`own` for a run in which every process made it, and `skipped` for a run told to leave it out. `diagnostics` gives each energy-conservation
 diagnostic that a process printed, with the number of the process, and `lost` gives each line of a
 trajectory lost in the Monte Carlo, with the number of the process and the coordinate set ([The
 output of a divided run](large-ions.md#the-output-of-a-divided-run)).
@@ -118,7 +122,7 @@ are removed, the block also says how many of each kind went, which files could n
 the seconds the removal took. The kinds are the folders of the processes (`worker_folders`), the
 claim files (`claim_files`), the block files, with chunk files counted among them (`block_files`),
 the files of the shared search with `b2max-shared` (`search_files`), the files of the projection and
-hard-sphere pass with `hspass-shared` (`pass_files`), and `block-chunks` (`chunk_marker`). `mobcal clean` appends to a list, `cleaned`, what each of its passes removed
+hard-sphere pass with `hspass-shared` or `hspass-none` (`pass_files`), and `block-chunks` (`chunk_marker`). `mobcal clean` appends to a list, `cleaned`, what each of its passes removed
 ([`mobcal clean`](command-line.md#mobcal-clean)).
 
 ## A run that fails
