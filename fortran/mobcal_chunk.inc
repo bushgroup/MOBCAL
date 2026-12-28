@@ -92,9 +92,8 @@ c
       open(18,file=fnclm,status='new',iostat=ios)
       if(ios.ne.0) then
       if(i5.ne.2) then
-      do 10 im=im0,im1
+      do 10 im=1,4*(im1-im0+1)
       rnb=xrand()
-      call rantate
    10 continue
       endif
       goto 30

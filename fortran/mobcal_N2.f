@@ -2001,9 +2001,8 @@ c     file first; the create is exclusive, so exactly one worker does
       if(i5.eq.2) then
       call rngskip(4*imp)
       else
-      do 3980 im=1,imp
+      do 3980 im=1,4*imp
       rnb=xrand()
-      call rantate
  3980 continue
       endif
  3985 continue
