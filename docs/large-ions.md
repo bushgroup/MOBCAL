@@ -171,17 +171,26 @@ starts. A run that fails or is stopped keeps every file its processes wrote. A r
 writes into its `record.json` what only the folders of its processes held ([The record of a
 run](results-folder.md#the-record-of-a-run)) and then removes those folders, the claim files of the
 claimed dealing, the block or chunk files, the file `block-chunks`, and the small files of the
-search for b_max that its processes shared (below), which leaves the eight files of a run as one
-process. With `--scratch zip` the block or chunk files, `block-chunks`, and the files of the search
-are packed into `blocks.zip` instead, and unpacked into the run directory they let the program
+search for b_max and of the projection and hard-sphere pass that its processes shared (below),
+which leaves the eight files of a run as one process. With `--scratch zip` the block or chunk files,
+`block-chunks`, and the files of the search and of the pass are packed into `blocks.zip` instead, and unpacked into the run directory they let the program
 repeat the combining run there; with `--scratch keep` every file stays. `mobcal clean` removes the
 same files from the divided runs already in a folder, and it lists what it would remove until it is
 given `--apply` ([`mobcal clean`](command-line.md#mobcal-clean)).
 
 Every process repeats the part of the calculation that precedes its first trajectory, and the
-combining run repeats it once more, except for the search for b_max where that search is long.
-There the processes make the search once, between them: a process that has run a trajectory of the
-search leaves its result in a small file in the run directory, `b2max-*.dat`, which the other
+combining run repeats it once more, except for two steps: the projection and hard-sphere pass in
+helium, and the search for b_max where that search is long.
+
+One process makes the projection and hard-sphere pass of each coordinate set for the whole run. It
+leaves the result in a small file in the run directory, `hspass-*.dat`, and then takes blocks with
+the others, which have moved their random numbers past those of the pass and started on the
+trajectories at once. The combining run reads the file and reports the cross sections of the pass,
+which are those of the run as one process. If the process that makes the pass stops before it has
+finished, the combining run makes the pass itself.
+
+Where the search for b_max is long the processes make it once, between them: a process that has run
+a trajectory of the search leaves its result in a small file in the run directory, `b2max-*.dat`, which the other
 processes and the combining run read. The package decides this from the size of the ion, the gas,
 and the potential. The processes share the search for nearly every ion in nitrogen, and in helium
 for an ion of more than a few hundred atoms, or of more than about a hundred under `2018-he`. For
@@ -205,8 +214,8 @@ times faster. From 20 processes up the time was a floor that no number of proces
 A 433-atom protein ion (from PDB 2MLT, 4+) reached its floor in the same way in those measurements.
 In nitrogen it ran 12.2 times faster than as one process from 20 processes up (28,272 s, from one
 run, to 2,310 s). In helium it ran 7.1 times faster among 36 (741 s to 104 s), since there the part
-that every process repeats is 5 % of the run as one process and is paid twice. The gain of a run of whole blocks is
-therefore set by the costliest block and the repeated part, as fractions of the run, and not by the
+that every process repeats was 5 % of the run as one process and was paid twice: these measurements were made before the
+projection and hard-sphere pass was made once. The gain of a run of whole blocks is therefore set by the costliest block and the repeated part, as fractions of the run, and not by the
 number of processes.
 
 Sharing the search shortens the repeated part. To measure by how much, the same protein ion was
@@ -256,21 +265,25 @@ choline in nitrogen among four processes:
    directory, above the folders of the processes. Only its name matters, and it can be empty.
    Without it each process makes the whole search itself. The result is the same with the file and
    without it.
-5. To have the processes take the blocks in chunks, make a file named `block-chunks` beside it that
+5. In helium, except under the exp-6 potential, make an empty file named `hspass-shared` beside it
+   to have one process make the projection and hard-sphere pass for all of them, and leave it there
+   for the combining run. Without it each process makes the pass, and the combining run makes it
+   once more. The result is again the same.
+6. To have the processes take the blocks in chunks, make a file named `block-chunks` beside it that
    holds the number of trajectories per chunk, e.g., `250`, and leave it there for the combining
    run. Only a process with the word `claim` takes chunks. They shorten a run whose costliest block
    takes longer than the even share, which this example does not need. The result is again the same
    either way.
-6. Start the program of the gas, `mobcal_he` or `mobcal_n2`, once in each of the four folders, and
+7. Start the program of the gas, `mobcal_he` or `mobcal_n2`, once in each of the four folders, and
    wait until all four have ended. It takes no arguments and reads the files of the folder it is
    started in. `mobcal self-check` prints the folder that holds the two programs.
-7. Move the files `block-*.dat`, or `chunk-*.dat` for a run in chunks, from the four folders into
+8. Move the files `block-*.dat`, or `chunk-*.dat` for a run in chunks, from the four folders into
    the run directory, and start the program there. This is the combining run, and its `mobcal.out`
    is the output of the calculation.
 
 Before a calculation is repeated in the same run directory, delete the files `claim-*`,
-`block-*.dat`, `chunk-*`, and `b2max-*` that the earlier one left, and `block-chunks` unless the
-repeat is to take the same chunks. A claim file that is left there keeps its block or chunk from
+`block-*.dat`, `chunk-*`, `b2max-*`, and `hspass-*` that the earlier one left, and `block-chunks`
+unless the repeat is to take the same chunks. Then make `b2max-shared` and `hspass-shared` again. A claim file that is left there keeps its block or chunk from
 every process, and the combining run then stops for want of it.
 
 ### The output of a divided run

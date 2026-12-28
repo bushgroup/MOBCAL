@@ -67,6 +67,15 @@ def prologue(lines: list[str]) -> list[str]:
     return lines[:next(i for i, s in enumerate(lines) if s.startswith(MONTE_CARLO))]
 
 
+def with_the_pass_left(lines: list[str]) -> list[str]:
+    """The prologue of one coordinate set with its projection and hard-sphere section as a worker
+    prints it that left the pass to another process: one line."""
+    i = lines.index(" mobility calculation by MOBIL4 (HS scattering)")
+    j = next(k for k in range(i, len(lines)) if lines[k].startswith(" average EHS cross section"))
+    return [*lines[:i], " projection and hard-sphere pass (MOBIL4) left to another process",
+            *lines[j + 1:]]
+
+
 def scaled_choline(path: Path, z: int) -> Path:
     """``fortran/Choline.mfj`` with every charge multiplied by ``z``."""
     lines = gate.CHOLINE.read_text(encoding="latin-1").splitlines()
@@ -87,9 +96,14 @@ def check_divided(serial: OutFile, r, W: int) -> dict[str, tuple]:
     assert failed_count(combined) == failed_count(serial)
     d = r.job.run_dir
     assert prologue(combined.lines) == prologue(serial.lines)
+    # the projection and hard-sphere pass is made by one worker, which the record names
+    made = json.loads((d / "record.json").read_text(encoding="utf-8"))["split"]["projection"]
     for w in range(1, W + 1):
         worker = OutFile.read(r.job.worker_dir(w) / OUTPUT_NAME)
-        assert prologue(worker.lines) == prologue(serial.lines), w
+        want = prologue(serial.lines)
+        if r.job.gas == "he" and w not in made:
+            want = with_the_pass_left(want)
+        assert prologue(worker.lines) == want, w
     found = steps(d)
     assert found and len(found) == len(list(d.glob(STEPS))), sorted(d.glob("b2max-*.[!d]*"))
     assert {f[-1] for f in found.values()} <= set(range(1, W + 1))

@@ -5,10 +5,11 @@ A split run (``mobcal.run``, ``Job.split``) leaves, besides its inputs, its outp
 under the claimed dealing, and a copy in the run directory of every block file the combining
 run read; where the workers took the blocks in chunks, a claim file and a file per chunk
 instead, and ``block-chunks``, the size; and where the processes shared the b2max search, its
-steps and marker, ``b2max-*``. A run of this version removes them itself once its combining
+steps and marker, ``b2max-*``; and where one made the projection pass for all, its result, claim
+and marker, ``hspass-*``. A run of this version removes them itself once its combining
 run succeeds (``Job.scratch``); this module does the same for runs already on disk, written
-before it did (the last two kinds stayed behind for a time), run under ``keep``, or whose own
-removal left a file Windows held open.
+before it did (``block-chunks`` and ``b2max-*`` stayed behind for a time), run under ``keep``,
+or whose own removal left a file Windows held open.
 
 It acts only on a run directory whose ``record.json`` says ``ok`` and names a split. A run in
 flight has no record (the driver removes it before starting), and a failed, stopped or serial
@@ -41,6 +42,7 @@ from mobcal.run import (
     dump_record,
     harvest_split,
     owners_on_disk,
+    projection_of,
     scratch_files,
 )
 from mobcal.settings import DEFAULTS
@@ -57,6 +59,7 @@ class Cleanup:
     claim_files: int
     block_files: int  # or chunk files, in a run that took its blocks in chunks
     search_files: int  # the steps of a shared b2max search, and its marker
+    pass_files: int  # the result, claim and marker of a projection pass made once
     files: int  # every file that would go, the worker folders' contents counted
     bytes: int
 
@@ -73,7 +76,7 @@ class Cleanup:
         return (f"{self.run_dir.name}: {self.worker_folders} worker folders, "
                 f"{self.claim_files} claim files, {self.block_files} "
                 f"{'chunk' if self.chunked else 'block'} files, "
-                f"{self.search_files} search files "
+                f"{self.search_files} search files, {self.pass_files} projection pass files "
                 f"({self.files} files, {self.bytes:,} bytes)")
 
 
@@ -128,7 +131,7 @@ def plan(paths: Iterable[Path]) -> list[Cleanup]:
             continue
         files, size = _size(p for v in found.values() for p in v)
         out.append(Cleanup(d, doc, n["worker_folders"], n["claim_files"], n["block_files"],
-                           n["search_files"], files, size))
+                           n["search_files"], n["pass_files"], files, size))
     return out
 
 
@@ -166,6 +169,8 @@ def apply(c: Cleanup, mode: str = "delete") -> dict:
             dt.datetime.fromisoformat(doc["started"]), _owners(d, total),
             chunks=chunks)
         doc["split"]["search"] = "shared" if (d / SEARCH_MARKER).is_file() else "own"
+        doc["split"]["projection"] = projection_of(
+            doc["binary"]["gas"], d, int(doc.get("input", {}).get("coordinate_sets", 1)))
         dump_record(doc, d / RECORD_JSON)  # the harvest is on disk before anything is removed
     entry = {"date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
              **clear_scratch(d, total, mode)}

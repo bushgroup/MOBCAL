@@ -48,7 +48,9 @@ trajectories in place of the block, the combining run wants every chunk file of 
 has no block file, both print the program's ``chunks of`` line, and ``lazy``, ``short K`` and
 ``greedy`` are of chunks. Where it holds ``b2max-shared`` every process leaves there the steps
 of the shared search that no other has written, ``STEPS`` of them per coordinate set, under the
-program's names and at its size, with no search in them.
+program's names and at its size, with no search in them. Where it holds ``hspass-shared`` a
+helium worker on an element table claims the projection pass of each set and leaves a file
+under the name of its result.
 
 The output mimics the real file's shape where the driver reads it (the SUMMARY labels, the
 ``a30`` padding of the echoed input name, the ``E`` exponents, the multi-set tables) and is a
@@ -103,6 +105,13 @@ def share_search(shared: Path, sets: int) -> None:
                     os.replace(mine, p)
                 except PermissionError:  # another process is putting the same step there
                     mine.unlink()
+
+
+def share_pass(sets: int, me: int) -> None:
+    """Claim the projection pass of each set, and leave a file for each one won."""
+    for s in range(1, sets + 1):
+        if claim(f"hspass-{s:03d}.clm", me):
+            Path(f"../hspass-{s:03d}.dat").write_bytes(bytes(8))
 
 
 def main() -> int:
@@ -190,6 +199,8 @@ def main() -> int:
         total, me = split
         if (Path(".." if me else ".") / SEARCH_MARKER).is_file():
             share_search(Path(".." if me else "."), sets)
+        if me and gas == "he" and not exp6 and Path("../hspass-shared").is_file():
+            share_pass(sets, me)
         done = read_blocks = empty = 0
         claims = 0
         marker = Path(".." if me else ".") / CHUNK_MARKER

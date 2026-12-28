@@ -74,10 +74,11 @@ What a split run that succeeds leaves is ``Job.scratch``: ``delete`` (the defaul
 ``record.json`` with ``split``, what only the worker folders hold (``harvest_split``: each
 worker's times, blocks, chunks and exit status, the claim map, the ``energy not conserved``
 diagnostics and the Monte Carlo's ``trajectory lost`` lines the workers printed), and then removes
-the worker folders, the claim files, the block files, the files of a shared b2max search and
-``block-chunks`` (``clear_scratch``), adding to the record's ``scratch`` what went; ``zip`` packs
-all but the first two into ``blocks.zip`` instead of deleting them, so that unpacked into the
-folder they let the combining run be repeated; ``keep`` leaves every file, for measurement. A
+the worker folders, the claim files, the block files, the files of a shared b2max search, those
+of a projection pass made once (``Job.projection``) and ``block-chunks`` (``clear_scratch``),
+adding to the record's ``scratch`` what went; ``zip`` packs all but the first two into
+``blocks.zip`` instead of deleting them, so that unpacked into the folder they let the combining
+run be repeated; ``keep`` leaves every file, for measurement. A
 failed, stopped or refused run keeps everything. The removal's time is outside
 ``Result.seconds``, and a file it cannot remove is logged and left, never a failure;
 ``mobcal.clean`` removes it later, and applies the same rule to runs written before.
@@ -187,6 +188,11 @@ SEARCH_MARKER = "b2max-shared"  # the file there that tells the processes to sha
 # before the search could be shared; sharing it; or, the default, sharing it where the
 # estimate says the search is long enough to repay the files (mobcal.estimate.SHARE_MIN).
 SEARCH_MODES = ("auto", "shared", "own")
+PASS_GLOB = "hspass-*"  # the projection and hard-sphere pass one worker makes for the run, there
+PASS_MARKER = "hspass-shared"  # the file there that tells the processes to make it once
+# Whether a split helium run on an element table makes that pass once per coordinate set
+# (Job.projection): one worker for all, or each process its own.
+PROJECTION_MODES = ("once", "own")
 # Where a claimed split run takes its blocks in chunks (Job.chunk), each worker writes a file
 # per chunk it integrated; CHUNK_MARKER, in the run directory, tells the processes the size.
 CHUNK_GLOB = "chunk-*.dat"
@@ -235,6 +241,9 @@ class Job:
     # whether a split run's processes share the b2max search (SEARCH_MODES); it moves time and
     # no number, so it is not a setting of the calculation either
     search: str = field(default="auto", compare=False)
+    # whether one worker of a split helium run makes the projection and hard-sphere pass for all
+    # its processes (PROJECTION_MODES); it moves time and no number
+    projection: str = field(default="once", compare=False)
     # whether a claimed split run's workers take each block in chunks of its trajectories, and
     # of how many: "auto", where the estimate puts the costliest block above the even share, at
     # the size it gives (mobcal.estimate.chunk_size); 0, whole blocks; or a size. It moves time
@@ -266,6 +275,9 @@ class Job:
             raise ValueError(f"dealing must be one of {DEALINGS}, not {self.dealing!r}")
         if self.search not in SEARCH_MODES:
             raise ValueError(f"search must be one of {SEARCH_MODES}, not {self.search!r}")
+        if self.projection not in PROJECTION_MODES:
+            raise ValueError(f"projection must be one of {PROJECTION_MODES}, not "
+                             f"{self.projection!r}")
         if self.chunk != "auto" and not (isinstance(self.chunk, int) and self.chunk >= 0):
             raise ValueError(f"chunk must be auto, 0 or a number of trajectories, not "
                              f"{self.chunk!r}")
@@ -720,9 +732,9 @@ def _prepare(job: Job, d: Path, split: tuple[int, int] | None, pset: tables.Tabl
              staged: Staged, dealing: str = RECORD_DEFAULT_DEALING) -> None:
     """Make ``d`` ready for one start of the program: the staged ``.mfj`` written under its name,
     ``mobcal.in`` written, the element table and the settings rendered, and any output, record,
-    block file, claim file or b2max search file of an earlier run removed, so that nothing stale is
-    ever read as this run's (a stale claim would keep a block from every worker, or a step of
-    the search from being shared)."""
+    block file, claim file, b2max search file or projection pass file of an earlier run removed, so
+    that nothing stale is ever read as this run's (a stale claim would keep a block from every
+    worker, or a step of the search or the pass from being shared)."""
     d.mkdir(parents=True, exist_ok=True)
     (d / OUTPUT_NAME).unlink(missing_ok=True)
     (d / RECORD_JSON).unlink(missing_ok=True)
@@ -730,7 +742,7 @@ def _prepare(job: Job, d: Path, split: tuple[int, int] | None, pset: tables.Tabl
         p.unlink()
     (d / BLOCKS_ZIP).unlink(missing_ok=True)
     (d / CHUNK_MARKER).unlink(missing_ok=True)
-    for glob in (BLOCK_GLOB, CHUNK_STALE, CLAIM_GLOB, SEARCH_GLOB):
+    for glob in (BLOCK_GLOB, CHUNK_STALE, CLAIM_GLOB, SEARCH_GLOB, PASS_GLOB):
         for p in d.glob(glob):
             p.unlink()
     (d / job.staged).write_bytes(staged.data)
@@ -900,6 +912,10 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
     if shared:  # after _prepare, which removes the marker of an earlier run with its steps
         (d / SEARCH_MARKER).write_text("the processes of this run share the b2max search\n",
                                        encoding="ascii", newline="\n")
+    once = passes_once(job)
+    if once:
+        (d / PASS_MARKER).write_text("one process of this run makes the projection pass\n",
+                                     encoding="ascii", newline="\n")
     if chunk:
         (d / CHUNK_MARKER).write_text(f"{chunk}\n", encoding="ascii", newline="\n")
 
@@ -986,7 +1002,35 @@ def _run_split(job: Job, command: list[str], staged: Staged, pset: tables.Table,
                             owners, starts, {w: p.returncode for w, p in procs.items()},
                             (job.settings.imp, chunk) if chunk else None)
     harvest["search"] = "shared" if shared else "own"
+    harvest["projection"] = projection_of(job.gas, d, coordinate_sets)
     return r, harvest
+
+
+def passes_once(job: Job) -> bool:
+    """Whether one worker of a split run makes the projection and hard-sphere pass for all its
+    processes: every split helium run on an element table, unless ``Job.projection`` is
+    ``own``. Nitrogen and an exp-6 table have no such pass."""
+    return bool(job.split) and job.gas == "he" and not job.exp6 and job.projection == "once"
+
+
+def projection_of(gas: str, run_dir: Path, coordinate_sets: int) -> list[int] | str | None:
+    """Who made the projection and hard-sphere pass of a split run that has ended, for its
+    record: per coordinate set the worker whose result the combining run read, 0 where it found
+    none and made the pass itself; ``own`` where every process made it; None for a run with no
+    such pass."""
+    if gas != "he" or any("MOBCAL-EXP6" in s for s in _lines(run_dir / parameters.RENDERED)[:1]):
+        return None
+    if not (run_dir / PASS_MARKER).is_file():
+        return "own"
+    makers = []
+    for s in range(1, coordinate_sets + 1):
+        result = run_dir / f"hspass-{s:03d}.dat"
+        try:
+            makers.append(int(result.with_suffix(".clm").read_text(encoding="ascii"))
+                          if result.is_file() else 0)
+        except (OSError, ValueError):
+            makers.append(0)
+    return makers
 
 
 def shares_search(job: Job, atoms: int, coordinate_sets: int) -> bool:
@@ -1134,11 +1178,13 @@ def harvest_split(run_dir: Path, total: int, dealing: str, coordinate_sets: int,
 def scratch_files(run_dir: Path, total: int) -> dict[str, list[Path]]:
     """A split run's scratch as it stands: its worker folders and, in the run directory, the
     claim files, the block files (the chunk files of a run that took its blocks in chunks among
-    them), the files of a shared b2max search with their marker, and the chunk size's file."""
+    them), the files of a shared b2max search with their marker, those of a projection pass made
+    once with theirs, and the chunk size's file."""
     return {"worker_folders": [wd for _, wd in _worker_dirs(run_dir, total)],
             "claim_files": sorted(run_dir.glob(CLAIM_GLOB)),
             "block_files": sorted([*run_dir.glob(BLOCK_GLOB), *run_dir.glob(CHUNK_GLOB)]),
             "search_files": sorted(run_dir.glob(SEARCH_GLOB)),
+            "pass_files": sorted(run_dir.glob(PASS_GLOB)),
             "chunk_marker": [p for p in [run_dir / CHUNK_MARKER] if p.is_file()]}
 
 
@@ -1148,8 +1194,9 @@ def clear_scratch(run_dir: Path, total: int, mode: str) -> dict:
     under ``zip`` the archive and how many block files it holds, every path left (relative to the
     run directory) and the seconds it took. The archive takes what the combining run reads: the
     block files, ``block-chunks``, without which it looks for no chunk files, and the steps of
-    the search, without which it makes the search again. An archive an earlier pass wrote without
-    ``block-chunks`` is given it under either mode, before the file goes. A removal that fails,
+    the search and the result of the projection pass, without which it makes them again. An
+    archive an earlier pass wrote without ``block-chunks`` is given it under either mode, before
+    the file goes. A removal that fails,
     a file held open by a scanner or an Explorer window on Windows, is logged and left, never
     an error: ``clean`` takes it later."""
     if mode not in ("delete", "zip"):
@@ -1186,10 +1233,12 @@ def clear_scratch(run_dir: Path, total: int, mode: str) -> dict:
     blocks, marker = found["block_files"], found["chunk_marker"]
     z = run_dir / BLOCKS_ZIP
     if mode == "zip" and (blocks or z.is_file()):  # a .tmp is a step no process finished
-        pack = blocks + marker + [p for p in found["search_files"] if p.suffix != ".tmp"]
+        pack = blocks + marker + [p for p in found["search_files"] + found["pass_files"]
+                                  if p.suffix not in (".tmp", ".clm")]
     else:
         pack = marker if z.is_file() else []
-    read = [(k, p) for k in ("block_files", "search_files", "chunk_marker") for p in found[k]]
+    read = [(k, p) for k in ("block_files", "search_files", "pass_files", "chunk_marker")
+            for p in found[k]]
     # A deletion on Windows waits mostly on the file system's filters (the virus scanner), so
     # files go from a pool of threads: 20,000 block files in 4 s against 12 s one at a time
     # (lab record, task 53).

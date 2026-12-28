@@ -44,7 +44,7 @@ def test_delete_leaves_the_inputs_the_output_and_the_record(tmp_path, dealing):
     assert s["mode"] == "delete" and s["left"] == [] and "zip" not in s
     assert s["removed"] == {"worker_folders": 3, "claim_files": BLOCKS_PER_SET if dealing ==
                             "claimed" else 0, "block_files": BLOCKS_PER_SET,
-                            "search_files": 0, "chunk_marker": 0}
+                            "search_files": 0, "pass_files": 3, "chunk_marker": 0}
     h = rec["split"]
     assert [e["worker"] for e in h["workers"]] == [1, 2, 3]
     assert sum(e["blocks"] for e in h["workers"]) == BLOCKS_PER_SET
@@ -78,7 +78,8 @@ def test_zip_packs_the_block_files(tmp_path):
     assert not any(job.run_dir.glob("block-*.dat"))
     with zipfile.ZipFile(job.run_dir / run.BLOCKS_ZIP) as z:
         names = sorted(z.namelist())
-    assert names == sorted(block_name(s, k) for s in (1, 2) for k in range(1, BLOCKS_PER_SET + 1))
+    assert names == sorted([*(block_name(s, k) for s in (1, 2)
+                              for k in range(1, BLOCKS_PER_SET + 1)), *PASS, "hspass-002.dat"])
     s = _record(job)["scratch"]
     assert s["zip"] == run.BLOCKS_ZIP and s["zipped"] == 2 * BLOCKS_PER_SET
     assert s["removed"]["block_files"] == 2 * BLOCKS_PER_SET
@@ -101,6 +102,7 @@ SMALL = DEFAULTS.replace(itn=2, inp=5, imp=100)  # 10 blocks of 100 trajectories
 SERIAL = {"mobcal.in", "mobcal.out", "stdout.log", "parameters.tab", "settings.tab",
           "record.json"}  # what a run as one process leaves, its input and result file aside
 STEPS = [f"b2max-001-001-u{n}.dat" for n in range(1, 6)]  # the stand-in's shared search
+PASS = [run.PASS_MARKER, "hspass-001.dat"]  # and its projection pass, which blocks.zip takes
 
 
 @pytest.mark.parametrize("chunk", [0, 25])
@@ -129,10 +131,11 @@ def test_the_shared_search_and_the_chunk_size_go_with_the_blocks(tmp_path, scrat
     s = rec["scratch"]
     assert s["left"] == [] and s["removed"] == {
         "worker_folders": 2, "claim_files": len(blocks), "block_files": len(blocks),
-        "search_files": 6 if search == "shared" else 0, "chunk_marker": 1 if chunk else 0}
+        "search_files": 6 if search == "shared" else 0, "pass_files": 3,
+        "chunk_marker": 1 if chunk else 0}
     if scratch == "zip":
         with zipfile.ZipFile(d / run.BLOCKS_ZIP) as z:
-            assert set(z.namelist()) == blocks | small
+            assert set(z.namelist()) == blocks | small | {*PASS}
         assert s["zipped"] == len(blocks)  # the blocks alone
 
 
@@ -145,7 +148,8 @@ def test_an_archive_that_cannot_be_written_keeps_what_it_was_to_hold(tmp_path, m
               scratch="zip", search="shared", chunk=50)
     assert run_one(job, launcher).ok
     s = _record(job)["scratch"]
-    held = {*STEPS, run.SEARCH_MARKER, CHUNK_MARKER, *all_chunk_names(1, 10, 100, 50)}
+    held = {*STEPS, run.SEARCH_MARKER, CHUNK_MARKER, *PASS,
+            *all_chunk_names(1, 10, 100, 50)}
     assert set(s["left"]) == held | {run.BLOCKS_ZIP} and "zip" not in s
     assert held <= _left(job) and not any(job.run_dir.glob("claim-*"))
 
@@ -270,7 +274,7 @@ def test_clean_a_run_that_took_its_blocks_in_chunks(tmp_path, capsys):
                                             job.result_path.name}
     rec = _record(job)
     assert rec["cleaned"][0]["removed"] == {"worker_folders": 3, "claim_files": 40,
-                                            "block_files": 40, "search_files": 0,
+                                            "block_files": 40, "search_files": 0, "pass_files": 3,
                                             "chunk_marker": 1}
     h = rec["split"]  # the harvest is the one a run makes of itself
     assert h["chunk"] == {"size": 25, "per_block": 4} and h["claims"] == [" ".join(claims)]
@@ -323,7 +327,8 @@ def test_clean_takes_the_markers_an_earlier_version_left(tmp_path, capsys, first
     rec0 = _record(job)
 
     assert cli.main(["clean", str(d)]) == 0
-    assert ("0 worker folders, 0 claim files, 0 chunk files, 6 search files (7 files, "
+    assert ("0 worker folders, 0 claim files, 0 chunk files, 6 search files, "
+            "3 projection pass files (10 files, "
             in capsys.readouterr().out)
     assert cli.main(["clean", str(d), "--scratch", mode, "--apply"]) == 0
     rec = _record(job)
@@ -331,13 +336,13 @@ def test_clean_takes_the_markers_an_earlier_version_left(tmp_path, capsys, first
     (entry,) = rec["cleaned"]
     assert entry["left"] == [] and entry["removed"] == {
         "worker_folders": 0, "claim_files": 0, "block_files": 0, "search_files": 6,
-        "chunk_marker": 1}
+        "pass_files": 3, "chunk_marker": 1}
     kept = {run.BLOCKS_ZIP} if first == "zip" else set()  # no archive of a search alone
     assert _left(job) == SERIAL | {"a.mfj", job.result_path.name} | kept
     if first == "zip":  # which could not be combined again without the size
         with zipfile.ZipFile(d / run.BLOCKS_ZIP) as z:
             assert set(z.namelist()) == {*names, CHUNK_MARKER} | (
-                {*STEPS, run.SEARCH_MARKER} if mode == "zip" else set())
+                {*STEPS, run.SEARCH_MARKER, *PASS} if mode == "zip" else set())
         assert entry["zipped"] == 40
     assert clean.plan([d]) == []
 

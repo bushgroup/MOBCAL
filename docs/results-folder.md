@@ -62,7 +62,10 @@ and the block files or, for a run that took its blocks in chunks, the chunk file
 `block-chunks`, the file of one number that gives the processes the trajectories per chunk. When
 the processes shared the search for the largest impact parameter, they are also the file
 `b2max-shared`, which tells them to, and one file of 96 bytes of data for each trajectory of the
-search, `b2max-*.dat`: some 1,600 to 3,500 files for a 433-atom protein ion in nitrogen.
+search, `b2max-*.dat`: some 1,600 to 3,500 files for a 433-atom protein ion in nitrogen. In helium,
+where one process makes the projection and hard-sphere pass for the others, they are also the file
+`hspass-shared`, which tells them to, and for each coordinate set the claim of that process,
+`hspass-*.clm`, and the result, `hspass-*.dat`.
 
 ## The record of a run
 
@@ -101,7 +104,10 @@ chunks per block (`per_block`); `claims` then has one number for each chunk, blo
 each entry of `workers` also has `chunks`, the number of chunks the process integrated, with
 `blocks` as that number divided by `per_block`. `search` is `shared` when the processes made the
 search for the largest impact parameter once, between them, and `own` when each made it for itself
-([Divided runs](large-ions.md#divided-runs)). `diagnostics` gives each energy-conservation
+([Divided runs](large-ions.md#divided-runs)). `projection` gives for each coordinate set the number
+of the process that made the projection and hard-sphere pass, which is 0 where the combining run
+made it. It is `null` for a run without that pass, i.e., in nitrogen or under the exp-6 potential,
+and `own` for a run in which every process made it. `diagnostics` gives each energy-conservation
 diagnostic that a process printed, with the number of the process, and `lost` gives each line of a
 trajectory lost in the Monte Carlo, with the number of the process and the coordinate set ([The
 output of a divided run](large-ions.md#the-output-of-a-divided-run)).
@@ -111,8 +117,8 @@ Every divided run has `scratch`, which names what the run kept of the files of i
 are removed, the block also says how many of each kind went, which files could not be removed, and
 the seconds the removal took. The kinds are the folders of the processes (`worker_folders`), the
 claim files (`claim_files`), the block files, with chunk files counted among them (`block_files`),
-the files of the shared search with `b2max-shared` (`search_files`), and `block-chunks`
-(`chunk_marker`). `mobcal clean` appends to a list, `cleaned`, what each of its passes removed
+the files of the shared search with `b2max-shared` (`search_files`), the files of the projection and
+hard-sphere pass with `hspass-shared` (`pass_files`), and `block-chunks` (`chunk_marker`). `mobcal clean` appends to a list, `cleaned`, what each of its passes removed
 ([`mobcal clean`](command-line.md#mobcal-clean)).
 
 ## A run that fails
