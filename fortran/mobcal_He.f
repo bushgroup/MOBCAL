@@ -875,6 +875,10 @@ c
       common/xrandom/i1,i2,i3,i4,i5,i6
       common/exp6/e6alph,e6n,e6a,e6g,e6b,e6beta,e6pre,e6kcal,
      ?e6rep,e6exp,e6dis,e6well,distsca,enersca,ipot
+      integer n,nb
+      parameter (nb=32)
+      dimension wx(nb),wy(nb),wz(nb),wx2(nb),wy2(nb),wz2(nb)
+      dimension wr2(nb),wr(nb),wex(nb),v3(nb),t(nb,13)
 c
       rx=0.d0
       ry=0.d0
@@ -891,7 +895,30 @@ c
       sum6=0.d0
       dmax=2.d0*romax
 c
-      do 1100 iatom=1,inatom
+c     The atoms are taken nb at a time, in two passes. The first makes
+c     every term of the sums, the compiler taking several atoms at once.
+c     The second only adds, in the order of the atoms. A product which
+c     the 2012 program adds in parentheses is made and kept in the first
+c     pass, not beside the addition: the compiler would fuse the two in
+c     one operation, with another last bit, where the processor has one.
+c     The squares are kept for the charge terms for the same reason:
+c     made again there, those in the distance would have no other use,
+c     and would be fused
+c
+      do 1110 i0=0,inatom-1,nb
+      n=min(nb,inatom-i0)
+c
+c     under an exp-6 table (ipot = 2, mobcal_ljread.inc) the exp-6
+c     term of MM3 and its derivative, as DLJPOT of the programs of
+c     2017 and 2018 has them, in place of the 12-6 term: r is the
+c     distance in units of the pair's minimum-energy separation, which
+c     FCOORD left in rolj with the well depth in eolj. The loop over
+c     exp is kept to one atom at a time: a C library may give the
+c     compiler another exp for several, with other last bits
+c
+      if(ipot.eq.2) then
+      do 1010 j=1,n
+      iatom=i0+j
       xx=x-fx(iatom)
       xx2=xx*xx
       yy=y-fy(iatom)
@@ -900,56 +927,129 @@ c
       zz2=zz*zz
       rxyz2=xx2+yy2+zz2
       rxyz=dsqrt(rxyz2)
-      if(rxyz.lt.dmax) dmax=rxyz
-      rxyz3=rxyz2*rxyz
-      rxyz5=rxyz3*rxyz2
-c
-c     under an exp-6 table (ipot = 2, mobcal_ljread.inc) the exp-6
-c     term of MM3 and its derivative, as DLJPOT of the programs of
-c     2017 and 2018 has them, in place of the 12-6 term: r is the
-c     distance in units of the pair's minimum-energy separation, which
-c     FCOORD left in rolj with the well depth in eolj
-c
-      if(ipot.eq.2) then
+      wx(j)=xx
+      wy(j)=yy
+      wz(j)=zz
+      wx2(j)=xx2
+      wy2(j)=yy2
+      wz2(j)=zz2
+      wr2(j)=rxyz2
+      wr(j)=rxyz
+ 1010 continue
+      do 1020 j=1,n
+ 1020 wex(j)=-e6exp*(wr(j)/rolj(i0+j))
+!GCC$ NOVECTOR
+      do 1030 j=1,n
+ 1030 wex(j)=exp(wex(j))
+      do 1040 j=1,n
+      iatom=i0+j
+      xx=wx(j)
+      yy=wy(j)
+      zz=wz(j)
+      rxyz2=wr2(j)
+      rxyz=wr(j)
       r=rxyz/rolj(iatom)
       r2=r*r
       r6=r2*r2*r2
-      expterm=e6rep*exp(-e6exp*r)
+      expterm=e6rep*wex(j)
       dispterm=e6dis/r6
-      e00=e00+(eolj(iatom)*(expterm-dispterm))
+      t(j,1)=eolj(iatom)*(expterm-dispterm)
       de00=eolj(iatom)*(expterm*(-e6exp)+dispterm*6.d0/r)
      ?/rxyz/rolj(iatom)
+      t(j,2)=de00*xx
+      t(j,3)=de00*yy
+      t(j,4)=de00*zz
+ 1040 continue
       else
+      do 1050 j=1,n
+      iatom=i0+j
+      xx=x-fx(iatom)
+      xx2=xx*xx
+      yy=y-fy(iatom)
+      yy2=yy*yy
+      zz=z-fz(iatom)
+      zz2=zz*zz
+      rxyz2=xx2+yy2+zz2
+      rxyz=dsqrt(rxyz2)
+      wx(j)=xx
+      wy(j)=yy
+      wz(j)=zz
+      wx2(j)=xx2
+      wy2(j)=yy2
+      wz2(j)=zz2
+      wr2(j)=rxyz2
+      wr(j)=rxyz
+      rxyz3=rxyz2*rxyz
+      rxyz5=rxyz3*rxyz2
       rxyz6=rxyz5*rxyz
       rxyz8=rxyz5*rxyz3
       rxyz12=rxyz6*rxyz6
       rxyz14=rxyz12*rxyz2
 c     LJ potential 
-      e00=e00+(eox4(iatom)*((ro12lj(iatom)/rxyz12)-
-     ?(ro6lj(iatom)/rxyz6)))
+      t(j,1)=eox4(iatom)*((ro12lj(iatom)/rxyz12)-
+     ?(ro6lj(iatom)/rxyz6))
 c     LJ derivative
       de00=eox4(iatom)*((dro6(iatom)/rxyz8)-
      ?(dro12(iatom)/rxyz14))
+      t(j,2)=de00*xx
+      t(j,3)=de00*yy
+      t(j,4)=de00*zz
+ 1050 continue
       endif
-      de00x=de00x+(de00*xx)
-      de00y=de00y+(de00*yy)
-      de00z=de00z+(de00*zz)
-c     ion-induced dipole potential
-      if(pcharge(iatom).eq.0.d0) goto 1100
+c
+c     the charge terms. The quotients of an uncharged atom are made too
+c     and are not added
+c
+      do 1060 j=1,n
+      iatom=i0+j
+      xx=wx(j)
+      yy=wy(j)
+      zz=wz(j)
+      rxyz2=wr2(j)
+      rxyz=wr(j)
+      xx2=wx2(j)
+      yy2=wy2(j)
+      zz2=wz2(j)
+      rxyz3=rxyz2*rxyz
+      rxyz5=rxyz3*rxyz2
       rxyz3i=pcharge(iatom)/rxyz3
       rxyz5i=-3.d0*pcharge(iatom)/rxyz5
-      rx=rx+(xx*rxyz3i)
-      ry=ry+(yy*rxyz3i)
-      rz=rz+(zz*rxyz3i)
+c     ion-induced dipole potential
+      t(j,5)=xx*rxyz3i
+      t(j,6)=yy*rxyz3i
+      t(j,7)=zz*rxyz3i
 c     ion-induced dipole derivative
-      sum1=sum1+(rxyz3i+(xx2*rxyz5i))
-      sum2=sum2+(xx*yy*rxyz5i)
-      sum3=sum3+(xx*zz*rxyz5i)
-      sum4=sum4+(rxyz3i+(yy2*rxyz5i))
-      sum5=sum5+(yy*zz*rxyz5i)
-      sum6=sum6+(rxyz3i+(zz2*rxyz5i))
-c       
+      t(j,8)=xx2*rxyz5i
+      t(j,9)=xx*yy*rxyz5i
+      t(j,10)=xx*zz*rxyz5i
+      t(j,11)=yy2*rxyz5i
+      t(j,12)=yy*zz*rxyz5i
+      t(j,13)=zz2*rxyz5i
+      v3(j)=rxyz3i
+ 1060 continue
+c
+c     second pass: the sums, in the order of the atoms
+c
+      do 1070 j=1,n
+      dmax=merge(wr(j),dmax,wr(j).lt.dmax)
+      e00=e00+t(j,1)
+      de00x=de00x+t(j,2)
+      de00y=de00y+t(j,3)
+      de00z=de00z+t(j,4)
+ 1070 continue
+      do 1100 j=1,n
+      if(pcharge(i0+j).eq.0.d0) goto 1100
+      rx=rx+t(j,5)
+      ry=ry+t(j,6)
+      rz=rz+t(j,7)
+      sum1=sum1+(v3(j)+t(j,8))
+      sum2=sum2+t(j,9)
+      sum3=sum3+t(j,10)
+      sum4=sum4+(v3(j)+t(j,11))
+      sum5=sum5+t(j,12)
+      sum6=sum6+(v3(j)+t(j,13))
  1100 continue
+ 1110 continue
 c
       pot=e00-(dipol*((rx*rx)+(ry*ry)+(rz*rz)))
       dpotx=de00x-(dipol*((2.d0*rx*sum1)+(2.d0*ry*sum2)

@@ -69,7 +69,7 @@ INCLUDES = ("mobcal_ljread.inc", "mobcal_rng.inc", "mobcal_arrays.inc", "mobcal_
 # here from those blobs on 2026-10-21, LF line endings (see .gitattributes); the two sources
 # with the changes fortran/README.md lists under Changes, and the includes they share.
 SHA256 = {
-    "mobcal_He.f": "e7b932522b4192d2bbbd73d7638df428176efa873b5342fc6755b5b0510342c4",
+    "mobcal_He.f": "85214d49126b1fd773f21bbfdc38b9055224d07d7a47260ea578037b4425099d",
     "mobcal_N2.f": "bf62a51c194b84ad288d823456239bb92eaea6d2ea04c7b9a6252b1fe7d254b1",
     "mobcal_ljread.inc": "12fb363a194049ae65f5fc3dd66d7e524b91cf7adb4d96c015f55fb1d7c11b4e",
     "mobcal_rng.inc": "242d6da6e9b406623da9d1af050217613e724fc8fd1dbb3c2b005ae003c90202",
