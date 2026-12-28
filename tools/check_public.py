@@ -74,10 +74,10 @@ def shipped_text_files() -> list[str]:
 
 def _release(version: str) -> tuple[tuple[int, int, int] | None, bool]:
     """The release a version names, and whether it is final (no a, b, rc or dev part)."""
-    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)((?:a|b|rc|\.dev)\d+)?", version)
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)((?:(?:a|b|rc)\d+)?(?:\.dev\d+)?)", version)
     if not m:
         return None, False
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3))), m.group(4) is None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3))), not m.group(4)
 
 
 def main() -> int:

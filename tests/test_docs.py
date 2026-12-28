@@ -141,9 +141,9 @@ def test_a_repository_link_opens_at_the_versions_ref():
 
 
 def _release(version):
-    m = re.match(r"(\d+)\.(\d+)\.(\d+)((?:a|b|rc|\.dev)\d+)?$", version)
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)((?:(?:a|b|rc)\d+)?(?:\.dev\d+)?)$", version)
     assert m, version
-    return tuple(int(g) for g in m.groups()[:3]), m.group(4) is None
+    return tuple(int(g) for g in m.groups()[:3]), not m.group(4)
 
 
 @pytest.mark.parametrize("page", ["tutorial-macos.md", "install.md"])
