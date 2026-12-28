@@ -24,7 +24,8 @@ line, its label:
     sleep S      wait S seconds, then as ``ok`` (the concurrency test)
     lazy         as ``ok``, but in a split run the last worker leaves its last block unwritten
                  (under the static dealing) or claims its first block and never writes it
-                 (under the claimed dealing)
+                 (under the claimed dealing, where the other workers claim nothing until it
+                 has made that claim, and exit 1 if it has not within ``CLAIM_WAIT`` seconds)
     short K      as ``ok``, but a claiming worker stops after K claims, so with W * K below the
                  block count some blocks are never claimed
     lost S M [N] as ``ok``, or ``sets N`` for N sets, with S trajectories lost in the search and M
@@ -86,6 +87,21 @@ def claim(name: str, me: int) -> bool:
         return False
     with os.fdopen(fd, "w") as f:
         f.write(f"{me:5d}\n")
+    return True
+
+
+CLAIM_WAIT = 60.0
+
+
+def wait_for_a_claim() -> bool:
+    """Whether a claim file appears in the run directory within ``CLAIM_WAIT`` seconds. Under
+    ``lazy`` every worker but the last waits here before its first claim, so the first claim of
+    the run is the last worker's."""
+    deadline = time.monotonic() + CLAIM_WAIT
+    while not any(Path("..").glob("claim-*")):
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.01)
     return True
 
 
@@ -207,6 +223,9 @@ def main() -> int:
         size = chunk_size(marker) if marker.is_file() and (claiming or me == 0) else 0
         per_block = chunks_per_block(settings.imp, size) if size else 0
         chunks_done = chunks_read = 0
+        if lazy and claiming and me < total and not wait_for_a_claim():
+            lines.append(f" lazy: worker {total} claimed nothing in {CLAIM_WAIT:.0f} s")
+            return write(out, lines, 1)
         for s in range(1, sets + 1):
             lines += open_set(s, sets)
             # the walk: stream order (cycle-major), or point-major for a claiming Philox worker
