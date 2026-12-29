@@ -240,8 +240,9 @@ the even share of the trajectories among 40 processes is about 780 s.
 
 The programs of MOBCAL 2.3.1 are faster than those of the measurements above. On one 36-core
 workstation (Windows 11, MSYS2 gfortran 16.2.0, December 2026, one run of each), the same protein
-ion at the same 2 cycles took 108, 49, and 29 s in helium divided among 4, 10, and 20 processes,
-and 484 and 299 s in nitrogen divided among 20 and 36.
+ion at the same 2 cycles took 108, 49, 29, and 19.4 s in helium divided among 4, 10, 20, and 36
+processes, and 484 and 299 s in nitrogen divided among 20 and 36. Other processes used 1.1 % of the
+workstation during the run of 19.4 s, and less than 1 % during the others.
 
 ### Dividing a run by hand
 
