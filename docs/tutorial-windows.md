@@ -78,12 +78,12 @@ right. At the first launch the method is **MOBCAL 2012 with Philox (He)**, the c
    CHELPG charges, which ORCA fitted to the electrostatic potential, are selected. Keep them
    ([Choosing the charges](import.md#choosing-the-charges)).
 2. In the Method list, choose **MOBCAL 2012 with Philox (N2)**. The gas under Basics changes to
-   N2, and the line under the form gives the estimate for nitrogen, which is 9 to 17 min on a
-   laptop with four to eight cores, because a trajectory in nitrogen costs about 25 times one in
+   N2, and the line under the form gives the estimate for nitrogen, which is 3 to 6 min on a
+   laptop with four to eight cores, because a trajectory in nitrogen costs about 14 times one in
    helium.
-3. To finish in a few minutes instead, open Advanced at its arrow and change `imp`, the
+3. To finish sooner, open Advanced at its arrow and change `imp`, the
    trajectories in each block, from 1,000 to 250. The Method list now reads "Custom (from MOBCAL
-   2012 with Philox (N2))", and the estimate falls to 2 to 4 min. The price is precision. A quarter
+   2012 with Philox (N2))", and the estimate falls to 1 to 2 min. The price is precision. A quarter
    of the trajectories doubles the scatter between the 10 cycles of the calculation, from 0.7 % to
    1.5 % of the cross section for this ion ([The run settings](settings.md#what-the-values-are)).
 4. Choose **Add batch**, then **Start queue**. The run gives a TM cross section of 115.32 Å², again
@@ -96,8 +96,9 @@ right. At the first launch the method is **MOBCAL 2012 with Philox (He)**, the c
    The window wrote the imported ion to `imported\choline_sp_chelpg.ion.json` in the results
    folder, and the run read that file, which carries the record of where the charges came from
    ([The ion file](ion-file.md)).
-7. Choose **Save CSV…** and save the table. The file holds both rows, with the input, the run
-   count, and the folder of each.
+7. Choose **Save CSV…** and save the table. The table and the file hold the last batch alone, here
+   the nitrogen run, with its input, run count, and folder. The file `summary.csv` in the results
+   folder holds both runs ([The results folder](results-folder.md)).
 
 To set `imp` back to 1,000, choose a method in the Method list again, which fills every field of
 the form.
@@ -118,7 +119,7 @@ output. Choose **MOBCAL command prompt** in the Start menu and run
 mobcal self-check --choline
 ```
 
-It takes about three minutes and ends with "self-check passed". Under the choline stage, three
+It takes about two minutes and ends with "self-check passed". Under the choline stage, three
 lines give each cross section beside its value in the 2012 output, 61.075 (PA), 63.473 (EHS), and
 55.402 Å² (TM), and the two agree ([Checking an installation](install.md#checking-an-installation)).
 

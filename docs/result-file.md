@@ -19,8 +19,9 @@ codes](#for-developers-of-other-codes)).
 Version 1 is frozen in its core and in every key it was published with. Every later version of
 MOBCAL reads a version 1 file as this page describes it, and a change to the core, or to the
 meaning of any key, will be a new version number. The `mobcal` block may gain optional keys within
-version 1. It has gained one, `lost_trajectories`, which files written by MOBCAL 2.2.1 and earlier
-do not have.
+version 1. It has gained two: `lost_trajectories`, which files written by MOBCAL 2.2.1 and earlier
+do not have, and `tm_only`, new in MOBCAL 2.3.1, which only the file of a helium run without the
+projection and hard-sphere pass has.
 
 The result file adds to the run directory and replaces nothing in it. `mobcal.out` is the output
 of the program itself and stays the evidence for every number, and `record.json` stays the
@@ -280,7 +281,7 @@ is therefore always 0.
 | `generator` | `"ranlux"` or `"philox"` ([Random numbers](random-numbers.md)) |
 | `split` | W, the processes the calculation was divided among, or `null` for a serial run |
 | `settings` | the six run settings, `temperature`, `imp`, `itn`, `inp`, `inum`, `inor` ([The run settings](settings.md)) |
-| `tm_only` | `true` for a helium run without the projection and hard-sphere pass, whose `PA` and `EHS` are absent by choice ([The trajectory method alone](settings.md#the-trajectory-method-alone)); any other run has no such key |
+| `tm_only` | `true` for a helium run without the projection and hard-sphere pass, whose `PA` and `EHS` are absent by choice ([The trajectory method alone](settings.md#the-trajectory-method-alone)); any other run has no such key; optional |
 | `parameters` | the element table, or the exp-6 table: `name`, `sha256` of the file, `shipped` ([The element tables](parameters.md)) |
 | `staged_input` | `name` and `sha256` of the `.mfj` the program read, as named in the run directory |
 | `files` | the names, within the run directory, of the program output (`output`), the run record (`record`), and the program console output (`console_log`) |
@@ -390,7 +391,7 @@ which `mobcal run` now refuses ([Methods](methods.md#method-files)), is written 
 its file without `.method.json`, or under the name of the result file when that is the name of a
 shipped method too, and `unpack` says so. It adds
 `--split W` for a run that was divided among W processes, which gives the same numbers as a run
-in one process.
+in one process, and `--tm-only` for a run of the trajectory method alone.
 
 Each file is checked as it is written, and `unpack` says what each check found:
 
@@ -447,11 +448,13 @@ installed copy of MOBCAL carries all three among its own files, under `mobcal/io
 `mobcal/methods/`, so a result file can be checked against the schemas of the version that wrote it
 without the source code or a network. The schema of MOBCAL 2.2.1 and earlier does not define
 `lost_trajectories` and refuses a file that has it, although those versions read and unpack such a
-file. The schema refuses a key it does not define, a unit string other than that of its key, a
-status that does not match its `message` and `results`, and a nitrogen result with a cross section
-other than `TM`. The embedded ion and method documents are checked by reference to the schemas of
-their own formats: the references `ion.schema.json` and `../methods/method.schema.json` resolve,
-against the `$id` of this schema, to exactly the `$id` of
+file. The schema of MOBCAL 2.3.0 and earlier likewise refuses a file that has `tm_only`. MOBCAL
+2.3.0 reads and unpacks such a file, but the command it prints to repeat the run lacks `--tm-only`.
+The schema refuses a key it does not define, a unit string other than that of its key, a status
+that does not match its `message` and `results`, and a nitrogen result with a cross section other
+than `TM`. The embedded ion and method documents are checked by reference to the schemas of their
+own formats: the references `ion.schema.json` and `../methods/method.schema.json` resolve, against
+the `$id` of this schema, to exactly the `$id` of
 [`src/mobcal/io/ion.schema.json`](../src/mobcal/io/ion.schema.json) and
 [`src/mobcal/methods/method.schema.json`](../src/mobcal/methods/method.schema.json), so a validator
 given the three schemas checks a whole result file. The rules of those two formats that a schema

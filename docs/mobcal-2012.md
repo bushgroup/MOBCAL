@@ -49,15 +49,15 @@ The two runs write their outputs to `runs/Choline_pop-he-5013489-ranlux/mobcal.o
 table, `MOBCAL 2012 helium` or `MOBCAL 2012 nitrogen`, with its SHA-256, and records the settings
 as the 2012 ones ([The record of a run](results-folder.md#the-record-of-a-run)).
 
-As one process, choline took 2.8 min in helium and 67 min in nitrogen on a 36-core workstation
-(Windows 11, MSYS2 gfortran 16.2.0, November 2026). `--split 20` divides the calculation among
-twenty processes and reports the result of one process exactly ([Divided
+As one process, choline takes about 2 min in helium and 24 min in nitrogen on a 36-core workstation
+with every core busy ([What a run costs](large-ions.md#what-a-run-costs)). `--split 20` divides the
+calculation among twenty processes and reports the result of one process exactly ([Divided
 runs](large-ions.md#divided-runs)).
 
 ## Comparing with the references
 
 For helium, `mobcal self-check --choline` runs this calculation and compares its three cross
-sections with the reference in about three minutes ([Checking an
+sections with the reference in about two minutes ([Checking an
 installation](install.md#checking-an-installation)). To compare whole outputs, take the
 references, `Choline_He.out` and `Choline_N2.out`, the files in `sample-output/` of the release at
 tag `v1.0`. An installation carries them in `examples/sample-output/` beside the input,
@@ -113,7 +113,7 @@ The comparison has three tiers:
    listed in `tests/strict-platforms.txt`, which are all three.
 
 Helium goes through the three tiers in every run of the suite. The full nitrogen comparison
-takes about an hour, so every run of the suite checks one tenth of it. The 2012 calculation is
+takes about 25 minutes, so every run of the suite checks one tenth of it. The 2012 calculation is
 ten cycles of 40,000 trajectories, and a calculation divided among ten processes gives the tenth
 process exactly the trajectories of cycle 10, drawn from the random number stream where the nine
 cycles before it leave off. The test runs that one process on choline in nitrogen and requires

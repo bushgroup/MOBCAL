@@ -197,7 +197,7 @@ def parser() -> argparse.ArgumentParser:
     c = command("self-check", "Check that this copy can compute a cross section.")
     c.add_argument("--choline", action="store_true",
                    help="Also run the 2012 choline input in helium and compare it with the 2012 "
-                        "output, about 3 min.")
+                        "output, about 2 min.")
     c.add_argument("--report", type=Path, metavar="PATH",
                    help="Write the report to this file as well.")
 
@@ -254,13 +254,14 @@ def parser() -> argparse.ArgumentParser:
                    help="What a divided run that succeeds keeps of the files its processes "
                         "wrote. Delete removes the folder of each process, the claim files, "
                         "the block files, each for a whole block or a chunk of one, and the "
-                        "files of the search for b_max that the processes shared, after "
+                        "files of the search for b_max and of the projection and hard-sphere "
+                        "pass that the processes shared, with the file block-chunks, after "
                         "writing what only those folders held into the record.json of the run. "
-                        "Zip does the same but packs the block files and those of the search "
-                        "into blocks.zip, which unpacked into the run directory lets the program "
-                        "redo the combining step there. Keep leaves every file. A run that "
-                        "fails or is stopped keeps every file whatever this says. delete, zip, "
-                        "or keep. "
+                        "Zip does the same but packs the block files, those of the search and of "
+                        "the pass, and block-chunks into blocks.zip, which unpacked into the "
+                        "run directory lets the program redo the combining step there. Keep "
+                        "leaves every file. A run that fails or is stopped keeps every file "
+                        "whatever this says. delete, zip, or keep. "
                         f"Default: {DEFAULT_SCRATCH}.")
     r.add_argument("--result-ion", choices=RESULT_ION_MODES, default=DEFAULT_RESULT_ION,
                    help=options.cli_help("result_ion", DEFAULT_RESULT_ION))
@@ -281,9 +282,10 @@ def parser() -> argparse.ArgumentParser:
                    help="Run directories, or folders of them.")
     k.add_argument("--scratch", choices=("delete", "zip"), default="delete",
                    help="Delete the block files, each for a whole block or a chunk of one, and "
-                        "the files of the search for b_max that the processes shared, or "
-                        "pack them into blocks.zip in each run directory. The folder of each "
-                        "process and the claim files go either way. "
+                        "the files of the search for b_max and of the projection and "
+                        "hard-sphere pass that the processes shared, with the file "
+                        "block-chunks, or pack them into blocks.zip in each run directory. "
+                        "The folder of each process and the claim files go either way. "
                         "Default: delete.")
     k.add_argument("--apply", action="store_true",
                    help="Remove the files. Without it, the command lists what it would remove "

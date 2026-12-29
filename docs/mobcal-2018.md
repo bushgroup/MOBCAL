@@ -31,7 +31,7 @@ quadrupole of the molecule.
 
 The two methods sample 10 and 20 times fewer trajectories than the 2012 methods, so the values of
 one ion at different seeds scatter more, with a standard deviation of about 1.1 % in both gases for
-choline. One coordinate set of choline takes about a minute in helium and 8 minutes in nitrogen as one
+choline. One coordinate set of choline takes about 16 s in helium and 2 min in nitrogen as one
 process ([What a run costs](large-ions.md#what-a-run-costs)). To narrow a value, run several seeds and average them, or raise `imp`. The helium method
 reports the trajectory method alone, because the programs of 2017 and 2018 left out the projection
 approximation and the exact hard-sphere method.

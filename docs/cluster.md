@@ -12,15 +12,16 @@ the processors it allocates.
 To install MOBCAL for every node, unpack the Linux archive on a filesystem the nodes share, such
 as your home directory, as on any Linux machine ([Installing MOBCAL](install.md#linux-x86-64)).
 The compute nodes need no compiler, no Python, and no network connection: the helium and
-nitrogen programs are linked statically, and the `mobcal` command carries its own Python. Then
-check the installation on a compute node:
+nitrogen programs are linked statically, and the `mobcal` command carries its own Python. They do
+need a processor with the AVX2 and FMA instructions ([Installing MOBCAL](install.md#linux-x86-64)).
+Then check the installation on a compute node:
 
 ```
 srun --cpus-per-task=1 --time=10 $HOME/mobcal-<version>/mobcal self-check --choline
 ```
 
 The check runs the 2012 choline input in helium and compares the cross sections with those of
-the 2012 release, in 3 to 4 min on one core.
+the 2012 release, in a few minutes on one core.
 
 ## A job script
 

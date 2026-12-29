@@ -18,7 +18,7 @@ failure names the stage that failed:
     choline     with ``--choline`` only: the 2012 choline input in helium at the 2012 seed
                 and the 2012 generator, RANLUX (the driver's default is Philox, which gives
                 other digits), with the three cross sections compared with the 2012 output
-                within 0.1 %, the regression gate's second tier. About three minutes
+                within 0.1 %, the regression gate's second tier. About two minutes
 
 ``--report PATH`` writes the same lines to a file as well. The exit status is 1 if any stage
 failed. No Qt here.

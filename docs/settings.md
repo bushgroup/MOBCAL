@@ -110,12 +110,10 @@ starts:
 | `inor` | 1 to 100 | the reflection arrays hold 100 |
 | `itn` × `inp` × `imp` | at most 9,999,999 | `total number of points` is printed in seven columns |
 
-The last bound is the field width of a 2012 output line, kept rather than widened so that the
-2012 outputs stay the references the test suite compares with. Ten million trajectories per
-coordinate set is 25 times the 2012 count, which for choline as one process is 77 min in helium
-and 29 h in nitrogen, i.e., 25 times the 185 s and the 70 min that the 2012 settings took on
-one 40-core workstation (Windows 11, MSYS2 gfortran 16.2.0, October 2026), so no use so far
-approaches it.
+The last bound is the field width of a 2012 output line, kept rather than widened so that the 2012
+outputs stay the references the test suite compares with. Ten million trajectories per coordinate
+set is 25 times the 2012 count, which for choline as one process is about 45 min in helium and 10 h
+in nitrogen ([What a run costs](large-ions.md#what-a-run-costs)), so no use so far approaches it.
 
 ## The rendered file
 

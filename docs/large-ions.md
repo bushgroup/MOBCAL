@@ -78,41 +78,41 @@ the projection and hard-sphere pass in helium (except under `2018-he`), and sear
 integrates `itn` × `inp` × `imp` trajectories for each coordinate set, 400,000 at the 2012
 settings. Both parts grow with the number of atoms. The table gives them as they were measured
 for the estimate, on one 36-core workstation with every core busy (Windows 11, MSYS2 gfortran
-16.2.0, November 2026); its last column is the first part plus 400,000 times the second.
+16.2.0, December 2026); its last column is the first part plus 400,000 times the second.
 
 | Ion | Gas | Before the first trajectory | Each trajectory | One coordinate set at the 2012 settings, as one process |
 |---|---|---|---|---|
-| choline, 21 atoms, 1+ | helium | 1.8 s | 0.42 ms | 3 min |
-| choline, 21 atoms, 1+ | nitrogen | 6.8 s | 10 ms | 67 min |
-| protein ion from PDB 2MLT, 433 atoms, 4+ | helium | 36 s | 8.8 ms | 59 min |
-| protein ion from PDB 2MLT, 433 atoms, 4+ | nitrogen | 6.0 min | 0.35 s | 39 h |
-| protein ion from PDB 1UBQ, 1,236 atoms, 5+ | helium | 1.8 min | 32 ms | 3.6 h |
-| protein ion from PDB 1UBQ, 1,236 atoms, 5+ | nitrogen | 18 min | 1.2 s | 5.8 days |
-| protein ion from PDB 1BSY, 5,220 atoms, 12+ | helium | 9.2 min | 0.17 s | 19 h |
+| choline, 21 atoms, 1+ | helium | 1.6 s | 0.27 ms | 2 min |
+| choline, 21 atoms, 1+ | nitrogen | 2.7 s | 3.7 ms | 24 min |
+| protein ion from PDB 2MLT, 433 atoms, 4+ | helium | 22 s | 5.0 ms | 34 min |
+| protein ion from PDB 2MLT, 433 atoms, 4+ | nitrogen | 2.0 min | 0.12 s | 13 h |
+| protein ion from PDB 1UBQ, 1,236 atoms, 5+ | helium | 1.0 min | 18 ms | 2.1 h |
+| protein ion from PDB 1UBQ, 1,236 atoms, 5+ | nitrogen | 6.3 min | 0.41 s | 45 h |
+| protein ion from PDB 1BSY, 5,220 atoms, 12+ | helium | 5.0 min | 0.11 s | 12 h |
 
-Under the exp-6 methods each trajectory costs 1.3 to 1.7 times as much in the same ion and gas, whereas
-`2018-he` and `2018-n2` run 10 and 20 times fewer of them. The table gives their costs at their own
-settings, measured in the same way on the same workstation in December 2026:
+Under the exp-6 methods each trajectory costs 1.5 to 1.6 times as much in the same ion and gas,
+whereas `2018-he` and `2018-n2` run 10 and 20 times fewer of them. The table gives their costs at
+their own settings, measured in the same way on the same workstation:
 
 | Ion | Method | Before the first trajectory | Each trajectory | One coordinate set, as one process |
 |---|---|---|---|---|
-| choline, 21 atoms, 1+ | `2018-he` | 0.6 s | 0.66 ms | 27 s |
-| choline, 21 atoms, 1+ | `2018-n2` | 8.5 s | 13 ms | 4.4 min |
-| fluoxetine, 41 atoms, 1+ | `2018-he` | 1.0 s | 1.1 ms | 45 s |
-| fluoxetine, 41 atoms, 1+ | `2018-n2` | 16 s | 23 ms | 8.0 min |
-| protein ion from PDB 2MLT, 433 atoms, 4+ | `2018-he` | 14 s | 15 ms | 10 min |
-| protein ion from PDB 2MLT, 433 atoms, 4+ | `2018-n2` | 7.4 min | 0.45 s | 2.6 h |
+| choline, 21 atoms, 1+ | `2018-he` | 0.4 s | 0.40 ms | 16 s |
+| choline, 21 atoms, 1+ | `2018-n2` | 3.5 s | 6.0 ms | 2 min |
+| fluoxetine, 41 atoms, 1+ | `2018-he` | 0.7 s | 0.67 ms | 28 s |
+| fluoxetine, 41 atoms, 1+ | `2018-n2` | 7.4 s | 10 ms | 3.4 min |
+| protein ion from PDB 2MLT, 433 atoms, 4+ | `2018-he` | 9.4 s | 7.8 ms | 5.3 min |
+| protein ion from PDB 2MLT, 433 atoms, 4+ | `2018-n2` | 3.0 min | 0.19 s | 67 min |
 
 In nitrogen the time rises with the charge as well as with the size: on the same workstation,
 choline with every partial charge multiplied by 12 cost 2.8 times as much for each trajectory as
 choline itself.
 
-Beyond the ions of the table, the time in helium grows in proportion to the number of atoms. On
-one 40-core workstation (Windows 11, MSYS2 gfortran 16.2.0, October 2026), carbon globules of
-1,000 and 10,000 atoms, each divided among 40 processes at the 2012 settings, took 7.9 min and 89
-min, of which each process spent 1.3 min and 15 min before its first trajectory. An ion at the
-bound of 200,000 atoms was not run. By that proportion it takes more than a day divided among 40
-processes, and weeks as one process.
+Beyond the ions of the table, the time in helium grows in proportion to the number of atoms. On one
+40-core workstation (Windows 11, MSYS2 gfortran 16.2.0, October 2026, with the slower programs of
+that time), carbon globules of 1,000 and 10,000 atoms, each divided among 40 processes at the 2012
+settings, took 7.9 min and 89 min, of which each process spent 1.3 min and 15 min before its first
+trajectory. An ion at the bound of 200,000 atoms was not run. By that proportion it would have
+taken those programs more than a day divided among 40 processes, and weeks as one process.
 
 ## Divided runs
 
@@ -193,8 +193,8 @@ Where the search for b_max is long the processes make it once, between them: a p
 a trajectory of the search leaves its result in a small file in the run directory, `b2max-*.dat`, which the other
 processes and the combining run read. The package decides this from the size of the ion, the gas,
 and the potential. The processes share the search for nearly every ion in nitrogen, and in helium
-for an ion of more than a few hundred atoms, or of more than about a hundred under `2018-he`. For
-a smaller ion the files would take longer than the search, so each process makes its own. The
+for an ion of more than about 140 atoms, or of more than about 110 under `2018-he`. The files save
+a smaller ion little or no time, so each process makes its own. The
 result is that of the run as one process either way, and each process prints the search as that
 run does. `record.json` says which was done ([The record of a
 run](results-folder.md#the-record-of-a-run)). The files of the search go with the block files once
@@ -237,6 +237,11 @@ trajectories. Among 40 it took 1,681 s in whole blocks and 796 s in chunks of 22
 i.e., one process to a core, it took 816 s in chunks of 248. The five runs gave the same output.
 In whole blocks the costliest block took 1,518 s among 20 processes and 1,634 s among 40, whereas
 the even share of the trajectories among 40 processes is about 780 s.
+
+The programs of MOBCAL 2.3.1 are faster than those of the measurements above. On one 36-core
+workstation (Windows 11, MSYS2 gfortran 16.2.0, December 2026, one run of each), the same protein
+ion at the same 2 cycles took 108, 49, and 29 s in helium divided among 4, 10, and 20 processes,
+and 484 and 299 s in nitrogen divided among 20 and 36.
 
 ### Dividing a run by hand
 
@@ -325,9 +330,9 @@ as long again.
 
 - **Balanced**, the default and `--mode balanced`, runs as many runs at once as keeps each divided
   run at least 70 % efficient, where the efficiency is the time of the run as one process over the
-  product of its number of processes and its divided time. On a 40-core workstation that is two
-  choline runs at once in helium, each divided among 20 processes, and one at a time in nitrogen
-  divided among 40; on 8 cores, one at a time.
+  product of its number of processes and its divided time. On a 40-core workstation that is one
+  choline run at a time in either gas, divided among 40 processes; at 2 cycles in place of 10 it is
+  four at once in helium, each divided among 10. On 8 cores, choline runs one at a time.
 - **Finish in order**, `--mode in-order`, runs one at a time, divided among every core it can use,
   so runs complete one after another and **Pause queue** waits only for the run in flight. Cores
   that a run cannot use take a second run.
@@ -340,13 +345,14 @@ throughput does.
 
 In every mode a run is divided among at most 40 processes, and only when that saves at least a
 fifth of its time. A divided run gives the result of one process exactly, so the choice changes how
-long a batch takes and never a number. Since every process and the combining run repeat the part
-that precedes the first trajectory, apart from a search for b_max that they share, a divided run
-takes at least twice what is repeated. In the example of the 2000 release, which runs 25
-trajectories per block, that part is about a third of the time of the run as one process, so
-dividing it saves at most a third ([Reproducing MOBCAL 2000](mobcal-2000.md)). Under the static
+long a batch takes and never a number. Every process and the combining run repeat the part that
+precedes the first trajectory, apart from the projection and hard-sphere pass, which one process
+makes for all of them, and a search for b_max that they share, so a divided run takes at least twice
+what is repeated. In the example of the 2000 release, which runs 25 trajectories per block, the
+first 10 coordinate sets took 247 s as one process and 72 s divided among 10 ([Reproducing MOBCAL
+2000](mobcal-2000.md)). Under the static
 dealing a divided run also cannot finish before its costliest block of trajectories, the one at the
-slowest velocity point, which costs 1.8 to 2.9 times the average block in helium and 3.6 to 4.5
+slowest velocity point, which costs 2.2 to 3.1 times the average block in helium and 4.0 to 4.6
 times in nitrogen, so such a run is never divided among more processes than that block lets it use.
 Under the claimed dealing the processes take the blocks in chunks where that block would hold them
 up ([Divided runs](#divided-runs)), so there the limits are the 40 processes, the number of blocks,
@@ -356,11 +362,12 @@ and the fifth of the time that dividing must save.
 
 Before a batch runs, the window and `mobcal run` say how the batch will run and about how long it
 will take. The estimate comes from the timings of the table above ([What a run
-costs](#what-a-run-costs)) and, in helium, of carbon globules of 30 to 300 atoms, for ions from 21
-to 5,220 atoms in helium and from 21 to 1,236 atoms in nitrogen. It is a guide, not a promise, and
-a faster or slower machine scales it. It reads the number of atoms and not the charge, and in
-nitrogen it follows the protein ions, so for a singly charged ion of 100 to 1,000 atoms it is 1.25
-to 1.65 times the time the trajectories of the run take. When each process spends a minute or
-more before its first trajectory, the estimate says how long. For the exp-6 methods the estimate
-comes from the second table, for ions from 21 to 433 atoms, and in nitrogen it is likewise 1.2 to 1.5
-times the time of the trajectories for a singly charged ion of 100 to 300 atoms.
+costs](#what-a-run-costs)) and, in helium, of carbon globules of 100 and 300 atoms, for ions from
+21 to 5,220 atoms in helium and from 21 to 1,236 atoms in nitrogen. It is a guide, not a promise,
+and a faster or slower machine scales it. It reads the number of atoms and not the charge, and in
+nitrogen it follows the protein ions, so for a singly charged ion of 100 to 1,000 atoms it is high:
+1.3 times the time of the trajectories for the one such ion measured, of 104 atoms. When a process
+spends a minute or more before its first trajectory, the estimate says how long. For the exp-6
+methods the estimate comes from the second table, for ions from 21 to 433 atoms, and in nitrogen it
+is likewise 1.2 to 1.6 times the time of the trajectories for a singly charged ion of 100 to 300
+atoms.

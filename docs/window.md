@@ -137,7 +137,7 @@ to 400.
 
 Under the form, one line says how the batch will run and about how long it will take: the method,
 the runs, how many are in flight at once, the processes each is divided among, the mode, and the
-estimate. When each process spends a minute or more before its first trajectory, the line gives
+estimate. When a process spends a minute or more before its first trajectory, the line gives
 that time as well. The estimate reads the number of atoms of each ion and not its charge, and it
 comes from timings on one workstation, so a faster or slower machine scales it ([The
 estimate](large-ions.md#the-estimate)).
@@ -209,12 +209,15 @@ there.
 
 ## Results
 
-The table has one row for each ion in each gas: the trajectory-method cross section and, in helium
-except under **MOBCAL 2018 (He)** or for the trajectory method only, the projection-approximation and exact hard-sphere values, in Å², each the mean ± s.d. over seeds;
+The table holds the batch that is running or, when none is, the last one, and starting a batch
+clears it. The runs of every batch are in `summary.csv` in the results folder ([The results
+folder](results-folder.md)). The table has one row for each ion in each gas: the trajectory-method
+cross section and, in helium except under **MOBCAL 2018 (He)** or for the trajectory method only,
+the projection-approximation and exact hard-sphere values, in Å², each the mean ± s.d. over seeds;
 the status, whose tooltip gives the reason the program gave for a failed run; and the time the
 program took, summed over the seeds. The status "ok, trajectories lost" marks a completed run in
-which the program abandoned trajectories of the Monte Carlo at its step limit, and its tooltip gives
-their number ([How charged and how large an ion can
+which the program abandoned trajectories of the Monte Carlo at its step limit, and its tooltip
+gives their number ([How charged and how large an ion can
 be](large-ions.md#how-charged-and-how-large-an-ion-can-be)). **Copy** puts the table on the
 clipboard, tab-separated, and **Save CSV…** writes it to a file, each with the input file, the run
 count, and the folder of every row. **Show in folder** opens the run directory of the selected row,

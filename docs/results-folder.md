@@ -177,7 +177,7 @@ runs beside the earlier ones, and one results folder holds a study.
 | `method` | The method, as in the record. |
 | `temperature`, `imp`, `itn`, `inp`, `inum`, `inor` | The six run settings. |
 | `status` | `ok`, `failed`, or `stopped`. |
-| `PA`, `EHS`, `TM` | The cross sections in Å²: for an input of several coordinate sets, the mean over the sets, as the program reports it. A cell is empty where the program reports no value, as for `PA` and `EHS` in nitrogen or under `2018-he`, and for a run that is not `ok`. |
+| `PA`, `EHS`, `TM` | The cross sections in Å²: for an input of several coordinate sets, the mean over the sets, as the program reports it. A cell is empty where the program reports no value, as for `PA` and `EHS` in nitrogen, under `2018-he`, or in a run of the trajectory method alone, and for a run that is not `ok`. |
 | `sets` | The number of coordinate sets of a run that is `ok`. |
 | `seconds` | The seconds the program took. |
 | `output` | The path of the output file. |
@@ -185,10 +185,11 @@ runs beside the earlier ones, and one results folder holds a study.
 
 `summary.json` holds the same runs under `runs`. Each entry carries what the row carries and, in
 addition, the values for each coordinate set (`conformers`), the number of processes of a divided
-run (`split`), the exit status, the `settings` block of the record, the method file, and the name
-and SHA-256 of the element table. Above the runs, the file gives the version of the package, the
-date, the platform, and the version of Python, and of the batch that wrote it, the names of its
-runs (`batch`), the number in flight at once (`workers`), and the seconds it took.
+run (`split`), whether `--tm-only` was given (`tm_only`), the exit status, the `settings` block of
+the record, the method file, and the name and SHA-256 of the element table. Above the runs, the
+file gives the version of the package, the date, the platform, and the version of Python, and of
+the batch that wrote it, the names of its runs (`batch`), the number in flight at once (`workers`),
+and the seconds it took.
 
 A run without a run directory, i.e., one that the package refused before the program started, has
 no record, so it is in the summary files that its own batch writes and in none written later.

@@ -139,7 +139,7 @@ mobcal self-check --choline
 ```
 
 also runs the 2012 choline input in helium at the 2012 seed under RANLUX, the generator of the
-2012 release, which takes about three minutes, and compares the three cross sections with the
+2012 release, which takes about two minutes, and compares the three cross sections with the
 2012 output. The stage passes when each is within 0.1 % of its 2012 value: 61.075 Å² (projection
 approximation), 63.473 Å² (exact hard spheres), and 55.402 Å² (trajectory method). Every package
 is tested this way before it is kept, and each gives the three values to the last digit
