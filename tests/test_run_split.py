@@ -315,7 +315,7 @@ def test_which_runs_take_chunks(tmp_path):
     # the 433-atom ion in nitrogen at 2/40/1000: the costliest block is above the even share
     # from 20 processes up, and the chunk is half the share or less
     assert [chunk_of(dataclasses.replace(job, split=w), 433, 1) for w in (10, 20, 40)] == [
-        0, 446, 223]
+        0, 437, 218]
     assert chunk_of(dataclasses.replace(job, dealing="static"), 433, 1) == 0
     assert chunk_of(dataclasses.replace(job, split=None), 433, 1) == 0
     assert chunk_of(dataclasses.replace(job, chunk=0), 433, 1) == 0

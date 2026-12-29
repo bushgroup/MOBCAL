@@ -109,7 +109,7 @@ def test_the_estimate_leaves_the_pass_out():
 
 def test_the_plan_names_no_pass(tmp_path):
     import synthetic
-    big = synthetic.write(tmp_path / "big.mfj", synthetic.globule(3000), "globule")
+    big = synthetic.write(tmp_path / "big.mfj", synthetic.globule(5000), "globule")
     line, alone = (estimate.describe(estimate.plan([Job(big, "he", 1, tmp_path, tm_only=on)], 1))
                    for on in (False, True))
     assert "projection pass" in line

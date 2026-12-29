@@ -1266,7 +1266,7 @@ def test_the_curve_rises_with_atoms():
             assert b.prologue > a.prologue and b.trajectories > a.trajectories
 
 
-def test_a_split_pays_the_prologue_twice_but_for_the_search():
+def test_a_split_pays_the_prologue_twice_but_for_what_is_made_once():
     c = estimate.Cost(10.0, 400.0)
     assert c.wall() == 410.0 and c.wall(1) == 410.0 and c.wall(40) == 30.0
     # The b2max search the processes make once, between them: the rest of the prologue twice,
@@ -1276,28 +1276,40 @@ def test_a_split_pays_the_prologue_twice_but_for_the_search():
     assert s.wall() == 410.0 and s.before() == s.before(1) == 10.0
     assert s.shared(40) == pytest.approx(shared) and s.before(40) == pytest.approx(6 + shared)
     assert s.wall(40) == pytest.approx(2 * 6 + shared + 10)
+    # The projection and hard-sphere pass, which one worker makes for all: it joins the work the
+    # workers divide, and no wall is shorter than the pass of one coordinate set.
+    p = estimate.Cost(10.0, 400.0, search=4.0, once=5.0)
+    assert p.wall() == 410.0 and p.before(40) == s.before(40)
+    assert p.wall(40) == pytest.approx(2 * 1 + shared + 405 / 40)
+    long = estimate.Cost(100.0, 400.0, once=90.0)
+    assert long.wall(40) == 2 * 10 + 90 and dataclasses.replace(long, sets=9).wall(40) == (
+        2 * 10 + 490 / 40)
     # In nitrogen and under the exp-6 potential the prologue is the search; in helium it is the
     # part that does not follow inum.
     for gas, exp6 in (("n2", False), ("he", True), ("n2", True)):
         c = estimate.cost(433, 2, gas, exp6=exp6)
-        assert c.search == c.prologue
+        assert c.search == c.prologue and c.once == 0
     he, twice = (estimate.cost(433, 1, "he", settings.resolve(inum=n)) for n in (250_000, 500_000))
-    assert he.search == twice.search == pytest.approx((1 - estimate.PROJECTION_SHARE) * 36.3)
-    assert he.prologue == pytest.approx(36.3) and twice.prologue > he.prologue
-    # The 433-atom ion in nitrogen at 2/40/1000 across 20 processes: 359 s of search in every
-    # process before, about 47 s among them now, and the wall measured at 1,565 s.
-    n2 = estimate.cost(433, 1, "n2", settings.resolve(itn=2))
-    assert n2.before(20) == pytest.approx(359 * (0.05 + estimate.SEARCH_SERIAL)
+    assert he.search == twice.search == pytest.approx((1 - estimate.PROJECTION_SHARE) * 21.7)
+    assert he.prologue == pytest.approx(21.7) == he.search + he.once
+    assert twice.once == pytest.approx(2 * he.once) and twice.prologue > he.prologue
+    # The 433-atom ion at 2/40/1000, its walls measured at 484 s in nitrogen across 20 processes
+    # and at 19.4 s in helium across 36, where the pass paid by every process gave 47 s.
+    st = settings.resolve(itn=2)
+    n2, he = estimate.cost(433, 1, "n2", st), estimate.cost(433, 1, "he", st)
+    assert n2.before(20) == pytest.approx(119 * (0.05 + estimate.SEARCH_SERIAL)
                                           + 20 * estimate.SEARCH_FILES)
-    assert n2.wall(20) == pytest.approx(n2.before(20) + n2.floor)
-    assert 1565 < n2.wall(20) < 1.05 * 1565 and n2.wall(20) < 2 * 359 + n2.floor - 600
+    walls = [c.wall(w, estimate.chunk_size(c, w, 1000) / 1000) for c, w in ((n2, 20), (he, 36))]
+    assert walls == pytest.approx([484.1, 19.43], rel=0.05)
     # A search under SHARE_MIN seconds is not shared, the files costing more than its steps:
-    # choline in helium, whose every process makes its own as before.
+    # choline in helium, whose every process makes its own. Choline in nitrogen shares.
     small = estimate.cost(21, 1, "he")
-    assert 0.27 * 1.81 < estimate.SHARE_MIN and small.search == 0
-    assert small.before(40) == small.prologue == pytest.approx(1.81)
-    assert small.wall(40) == pytest.approx(2 * 1.81 + small.trajectories / 40)
-    assert estimate.cost(21, 1, "n2").search == pytest.approx(6.80)
+    own = 0.27 * 1.61
+    assert own < estimate.SHARE_MIN and small.search == 0
+    assert small.before(40) == small.prologue == pytest.approx(1.61)
+    assert small.wall(40) == pytest.approx(2 * own + (small.trajectories + small.once) / 40)
+    for exp6, search in ((False, 2.72), (True, 3.46)):
+        assert estimate.cost(21, 1, "n2", exp6=exp6).search == pytest.approx(search)
 
 
 def test_a_split_waits_on_its_costliest_block():
@@ -1307,27 +1319,27 @@ def test_a_split_waits_on_its_costliest_block():
     assert estimate.Cost(10.0, 400.0).widest == float("inf")
     # The floor is the slowest velocity point's block: SLOWEST times the mean block, per set.
     two = estimate.cost(21, 2, "n2")
-    assert two.floor == pytest.approx(2 * 3.615 * settings.DEFAULTS.imp * 1.01e-2)
+    assert two.floor == pytest.approx(2 * 3.96 * settings.DEFAULTS.imp * 3.66e-3)
 
 
 def test_chunks_take_the_costliest_block_below_the_even_share(tmp_path):
-    """The 433-atom ion in nitrogen at 2/40/1000, its costliest block 4.475 / 80 of the
+    """The 433-atom ion in nitrogen at 2/40/1000, its costliest block 4.57 / 80 of the
     trajectories: under a tenth of them, over a twentieth and over a fortieth."""
     st = settings.resolve(itn=2)
     c = estimate.cost(433, 1, "n2", st)
-    assert c.widest == pytest.approx(80 / 4.475)
-    # half the even share over the costliest block: 1000 * 0.5 * (80 / W) / 4.475
-    sizes = {10: 0, 20: 446, 40: 223}
+    assert c.widest == pytest.approx(80 / 4.57)
+    # half the even share over the costliest block: 1000 * 0.5 * (80 / W) / 4.57
+    sizes = {10: 0, 20: 437, 40: 218}
     assert {w: estimate.chunk_size(c, w, 1000) for w in sizes} == sizes
     job = Job(CHOLINE, "n2", 1, tmp_path, settings=st)  # chunk_part reads its settings alone
     assert [estimate.chunk_part(job, c, w) for w in (None, 1, 10, 20, 40)] == [
-        1, 1, 1, 0.446, 0.223]
+        1, 1, 1, 0.437, 0.218]
     # whole blocks where the run takes no chunks, and a size given rather than chosen
     for how, part in (({"dealing": "static"}, 1), ({"chunk": 0}, 1), ({"chunk": 100}, 0.1),
                       ({"chunk": 5000}, 1)):
         assert estimate.chunk_part(dataclasses.replace(job, **how), c, 40) == part, how
     # in chunks the wall is the even share's; in whole blocks the costliest block holds it
-    assert c.wall(40, 0.223) == pytest.approx(c.before(40) + c.trajectories / 40)
+    assert c.wall(40, 0.218) == pytest.approx(c.before(40) + c.trajectories / 40)
     assert c.wall(40) == pytest.approx(c.before(40) + c.floor)
     # no more than CHUNKS_MAX chunks a block, however far the block is above the share
     assert estimate.chunk_size(estimate.Cost(0.0, 400.0, floor=400.0), 40, 1000) == (
@@ -1372,7 +1384,7 @@ MODES = {
     ("he", 8, "balanced"): [(1, 8)] * 4,
     ("he", 8, "throughput"): [(1, 8), (8, None), (8, None), (8, None)],
     ("he", 40, "in-order"): [(1, 40)] * 4,
-    ("he", 40, "balanced"): [(1, 40), (2, 20), (2, 20), (2, 20)],
+    ("he", 40, "balanced"): [(1, 40)] * 4,
     ("he", 40, "throughput"): [(1, 40), (8, 5), (40, None), (40, None)],
     ("n2", 8, "in-order"): [(1, 8)] * 4,
     ("n2", 8, "balanced"): [(1, 8)] * 4,
@@ -1394,8 +1406,10 @@ def test_each_mode_allocates(tmp_path, gas, cores, mode):
 
 
 def test_the_balanced_mode_keeps_its_efficiency(tmp_path):
-    p = estimate.allocate([Job(CHOLINE, "he", s, tmp_path) for s in range(12)], cpus=40)
-    c = estimate.cost(21, 1, "he")
+    st = settings.resolve(itn=2)  # short enough that a run across all 40 cores loses too much
+    jobs = [Job(CHOLINE, "he", s, tmp_path, settings=st) for s in range(12)]
+    p = estimate.allocate(jobs, cpus=40)
+    c = estimate.cost(21, 1, "he", st)
     w = p.jobs[0].split
     assert p.mode == estimate.DEFAULT_MODE == estimate.BALANCED
     assert c.efficiency(w) >= estimate.BALANCE > c.efficiency(40 // (p.workers - 1))
@@ -1403,10 +1417,10 @@ def test_the_balanced_mode_keeps_its_efficiency(tmp_path):
 
 def test_cores_a_run_cannot_use_take_another_run(tmp_path):
     """Finish in order, a run whose costliest block caps its split leaves cores over, and they
-    take a further run at the same split: 40 blocks, the slowest 3.6 times the mean, so 12
+    take a further run at the same split: 40 blocks, the slowest 4 times the mean, so 11
     where the blocks are whole. A claimed run takes them in chunks and uses all 40 cores."""
     st = settings.resolve(itn=1)
-    for how, workers, split in (({"dealing": "static"}, 3, 12), ({"chunk": 0}, 3, 12),
+    for how, workers, split in (({"dealing": "static"}, 3, 11), ({"chunk": 0}, 3, 11),
                                 ({}, 1, 40)):
         jobs = [Job(CHOLINE, "n2", s, tmp_path, settings=st, **how) for s in range(4)]
         p = estimate.allocate(jobs, cpus=40, mode=estimate.IN_ORDER)
@@ -1504,7 +1518,7 @@ def test_the_estimate_follows_the_queue(tmp_path):
     p = estimate.plan([Job(CHOLINE, "he", s, tmp_path) for s in range(3)], workers=2)
     one = estimate.cost(21, 1, "he").wall()
     assert p.seconds == pytest.approx(2 * one) and p.walls == (pytest.approx(one),) * 3
-    assert estimate.describe(p) == "3 runs, 2 at once; about 6 min"
+    assert estimate.describe(p) == "3 runs, 2 at once; about 4 min"
     missing = estimate.plan([Job(tmp_path / "nothing.mfj", "he", 1, tmp_path)], workers=1)
     assert missing.walls == (None,) and "no estimate" in estimate.describe(missing)
 
@@ -1513,9 +1527,10 @@ def test_a_large_ion_shows_its_prologue(tmp_path):
     sys.path.insert(0, str(Path(__file__).parent))
     import synthetic
     big = synthetic.write(tmp_path / "big.mfj", synthetic.globule(3000), "globule")
-    # the work named is the gas's own: the nitrogen program runs no projection pass
+    # the work named is the gas's own: the nitrogen program runs no projection pass; of the two,
+    # that of the longer prologue
     for gases, work in ((["he"], "projection pass"), (["n2"], "largest impact parameter"),
-                        (["he", "n2"], "largest impact parameter")):
+                        (["he", "n2"], "projection pass")):
         p = estimate.allocate([Job(big, g, 1, tmp_path) for g in gases], cpus=80)
         line = estimate.describe(p)
         assert "per process before its first trajectory" in line and work in line

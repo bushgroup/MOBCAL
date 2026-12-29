@@ -5,74 +5,72 @@ part proportional to the trajectories of the trajectory method. The first is the
 asymmetry scan, in helium the projection and hard-sphere pass (``inum`` trajectories), the
 orientation, the velocity grid and the b2max search; the second is ``itn * inp * imp``
 trajectories at a cost per trajectory that grows with the atom count. A serial run pays
-``prologue + trajectories``. A run split across W processes pays the prologue but for the
-b2max search in every worker and once more in the combining run; the search its processes make
-once, between them (``Cost.search``, ``Cost.shared``); and its workers, claiming blocks slowest
-velocity point first, end within a fraction of a block of each other unless one block outlasts
-the even share. Its wall is therefore ``2 * (prologue - search) + shared(W) + max(trajectories
-/ W, floor)``, the floor being the costliest block (the slowest velocity point's, ``SLOWEST``
+``prologue + trajectories``. A run split across W processes makes the projection and hard-sphere
+pass once, in one of its workers, which then takes fewer blocks (``Cost.once``), and the b2max
+search once, between them all (``Cost.search``, ``Cost.shared``); the rest of the prologue it pays
+in every worker and once more in the combining run. Its workers, claiming blocks slowest velocity
+point first, end within a fraction of a block of each other unless one block outlasts the even
+share. Its wall is therefore ``2 * (prologue - search - once) + shared(W) + max((trajectories +
+once) / W, floor, once / sets)``: the passes of successive sets run at once, and no wall is shorter
+than one of them. The floor is the costliest block (the slowest velocity point's, ``SLOWEST``
 times the mean block, summed over the sets) or, where the workers take the blocks in chunks,
 the costliest chunk, and ``shared(W)`` the search divided among W
 processes, ``search * (1 / W + SEARCH_SERIAL) + SEARCH_FILES * W``: the steps of one velocity
 point run at once, the points one after another, and the files that carry them cost each
-process a tenth of a second for each process there is. Measured on the 433-atom protein ion
-in nitrogen (lab record, task 91; one workstation, quiet), the search of 331 s took 59, 41 and
-44 to 46 s among 10, 20 and 40 processes, the walls fell from 3,371, 2,205 and 2,237 to 2,256 s
-to 2,729, 1,565 and 1,628 to 1,713 s, and this model is within -6 to +5 % of the five walls after.
+process a tenth of a second for each process there is.
 
-The processes share the search through a file per step, which costs more than the steps of
-a small ion in helium: choline in helium, a search of half a second, took 23.5 s among 10
-processes and 13.2 s among 40 sharing it, against 22.5 and 10.2 s with each process making its
-own. So a run shares the search only where one coordinate set's is ``SHARE_MIN`` seconds or
-more by this model (``mobcal.run.shares_search``); below that ``Cost.search`` is 0 and the wall
-is what it was before the search could be shared, ``2 * prologue + max(trajectories / W,
-floor)``. Measured (lab record, task 47: the claimed dealing on one workstation, choline in
-helium and nitrogen at W = 10, 20 and 40 and a 433-atom protein ion in nitrogen at W = 20 and
-40) this is within -14 to +4 % of every wall given each run's own costs; without the floor the
-protein ion at W = 40 was 39 % under. All these walls are of whole blocks. Splitting therefore
-pays when the trajectories dominate and not when the prologue does (the 2000 release's example
-at ``imp`` 25 is the latter), and not past ``trajectories / floor`` processes.
+The processes share the search through a file per step, which costs more than the steps of a small
+ion. So a run shares it only where one coordinate set's is ``SHARE_MIN`` seconds or more by this
+model (``mobcal.run.shares_search``); below that ``Cost.search`` is 0 and every process makes its
+own. Measured (lab record, task 113): sharing took 3 s off a run of choline in nitrogen, a search
+of 2.7 s, and 0.5 s off one of a 100-atom globule in helium, 1.5 s, among 10 and among 36
+processes; for half a second of search it cost more than it saved (task 91). Splitting pays when
+the trajectories dominate and not when the prologue does (the 2000 release's example at ``imp`` 25
+is the latter), and not past ``trajectories / floor`` processes.
+
+Measured with the program of 2.3.1rc1 (lab record, task 113; the workstation of ``COSTS``, quiet
+but for choline among 36, one run of each at 2/40/1000 or 2/40/250), the model is within -11 to +5
+% of ten of thirteen walls among 4 to 36 processes, of choline and the 433-atom protein ion in both
+gases and the 5,220-atom one in helium. The others are helium's: -20 % (433 atoms, W = 20) and -19
+% (exp-6, W = 36), where whole blocks or large chunks end unevenly, and +11 % (5,220 atoms), where
+the pass outlasts the trajectories. The 1,236-atom ion, held back from ``SLOWEST``, took 64 s in
+helium and 275 s in nitrogen among 36, -23 and -2 %. With the pass charged to every process the
+12-6 helium walls came out 24 to 146 % high.
 
 Under the claimed dealing a run whose costliest block is above the even share takes its blocks
 in chunks (``chunk_size``): of the size that keeps the costliest chunk within ``CHUNK_SHARE``
 of that share, at most ``CHUNKS_MAX`` to a block. Its floor is then the costliest chunk
 (``chunk_part``), which holds the wall only past ``CHUNKS_MAX`` times as many processes. Whole
 blocks remain where the costliest is within the share, and under the static dealing.
-Measured on that protein ion in nitrogen (lab record, task 93; the same workstation, quiet, one
-run of each): 1,561 s in whole blocks and 1,380 s in chunks of 446 trajectories among 20
-processes, 1,681 and 796 s (chunks of 223) among 40, and 816 s (chunks of 248) among 36, where
-this model gives 1,451, 742 and 820 s in chunks, +5, -7 and +0.4 % of the walls. Among 40, four
-of the workstation's 36 cores hold two processes each, which the model leaves out.
+Where more processes run than there are cores, two of them share a core, which the model leaves out:
+of the 433-atom ion's walls among 72 it gives about half in nitrogen.
 
 ``COSTS`` holds the measured points per gas: atoms, the prologue per set at the 2012 ``inum``,
-and seconds per trajectory, on one workstation (Windows 11, 2 x 18 cores, 72 threads, MSYS2
-gfortran 16.2.0, the recorded flags) with 36 runs at once, every physical core busy. Helium
-rests on choline, carbon globules of 30 to 300 atoms and protein ions of 433, 1,236 and 5,220
-atoms (4+, 5+ and 12+); nitrogen on choline and the two smaller protein ions. Between points
-the model interpolates on log-log axes and beyond them, past 5,220 atoms in helium and 1,236 in
-nitrogen, extrapolates with the end slope; a gas with fewer points borrows helium's slopes. In
-helium ``PROJECTION_SHARE`` of the prologue scales with ``inum``, and a run that leaves the pass
-out (``mobcal.run.Job.tm_only``) does not pay that share.
+and seconds per trajectory, on one workstation (Windows 11, 2 x 18 cores, 72 threads, MSYS2 UCRT64
+gfortran 16.2.0, the recorded flags) with 36 runs at once, every physical core busy, all of the
+program of 2.3.1. Helium rests on choline, carbon globules of 100 and 300 atoms and protein ions of
+433, 1,236 and 5,220 atoms (4+, 5+ and 12+); nitrogen on choline and the two smaller protein ions.
+Between points the model interpolates on log-log axes and beyond them, past 5,220 atoms in helium
+and 1,236 in nitrogen, extrapolates with the end slope; a gas with fewer points borrows helium's
+slopes. In helium ``PROJECTION_SHARE`` of the prologue scales with ``inum``, and a run that leaves
+the pass out (``mobcal.run.Job.tm_only``) does not pay that share.
 
-The curve reads atoms only, so one curve per gas costs every input, whatever its charge. In
-helium the protein ions sit near the globules and every point predicted from the others is
-within 15 %; past the last point the end slope runs high, a 10,000-atom globule 36 % in the
-prologue and 53 % per trajectory. In nitrogen a protein ion's prologue is 3.7 times a 300-atom
-globule's at 1.44 times the atoms, and the curve follows the protein ions: a singly charged
-input between 100 and 1,000 atoms is costed 1.7 to 2.3 times its prologue and 1.25 to 1.65
-times its trajectories, and the 1,236-atom ion predicted from the other two is 33 % high in
-the prologue. ``COSTS``' comment gives every point's error (lab record, task 52).
+The curve reads atoms only, so one curve per gas costs every input, whatever its charge. In helium
+the protein ions sit near the globules. In nitrogen the curve follows the protein ions, and a
+singly charged input between 100 and 1,000 atoms is costed high: the 2000 release's 104-atom
+example, held back, 2.0 times its prologue and 1.3 times its trajectories. ``COSTS``' comment gives
+every point's error (lab record, task 113).
 
 The exp-6 potential has points of its own, under ``he-exp6`` and ``n2-exp6`` (``model_of``): an
-exponential per atom and no projection pass, so a trajectory costs 1.3 to 1.7 times a 12-6 one and
+exponential per atom and no projection pass, so a trajectory costs 1.5 to 1.6 times a 12-6 one and
 helium's prologue does not follow ``inum``. They rest on choline, fluoxetine H+ (41 atoms) and the
-433-atom protein ion, and follow the last above 41 atoms: a singly charged carbon globule of 100
-or 300 atoms is costed 1.35 and 2.3 times its prologue and 1.2 and 1.5 times its trajectories in
-nitrogen, and 1.5 times its prologue and within 5 % of its trajectories in helium. Nothing above
-433 atoms is measured but a 1,000-atom globule in helium, whose trajectories the end slope gives
-7 % high. The points are of the program the Windows installer carries, compiled by MSYS2's UCRT64
-gfortran, which takes ``exp`` from Windows; MINGW64's links one that costs seven times as much, and
-its exp-6 runs take 1.6 to 1.9 times as long (lab record, tasks 87, 104, 105).
+433-atom protein ion, and follow the last above 41 atoms: a singly charged carbon globule of 100 or
+300 atoms is costed 1.2 and 2.2 times its prologue and 1.2 and 1.6 times its trajectories in
+nitrogen, and in helium 0.6 and 1.5 times its prologue and within 7 % of its trajectories. Nothing
+above 433 atoms is measured but a 1,000-atom globule in helium, held back, +23 % in the prologue
+and +3 % per trajectory. The points are of UCRT64's gfortran, the one of the Windows installer,
+which takes ``exp`` from Windows; MINGW64's links one that costs seven times as much, and its exp-6
+runs take longer (lab record, tasks 104, 105).
 
 A machine slower or faster than that workstation scales every number, which is why the estimate
 is printed as "about". With fewer runs at once than cores a trajectory costs less (11 to 30 %
@@ -92,9 +90,9 @@ may take chunks, the smallest chunk's.
   blocks, or the floor cap) take further runs at the same split.
 - ``balanced`` (the default): the fewest runs at once whose share of the cores keeps every
   run's efficiency, serial wall / (W * split wall), at least ``BALANCE``; a batch of no more
-  runs than that is run as ``throughput`` runs it. On 40 cores choline in helium goes two at a
-  time across 20 processes, in nitrogen one at a time across 40, as does the 433-atom ion in
-  nitrogen; on 8 cores each goes one at a time across 8.
+  runs than that is run as ``throughput`` runs it. On 40 cores choline goes one at
+  a time across 40 processes in either gas, as does the 433-atom ion, and at 2 cycles rather than
+  10 choline in helium goes four at a time across 10; on 8 cores each goes one at a time across 8.
 
 Split equals serial to the bit, so the rule moves time and never a number.
 
@@ -118,41 +116,40 @@ from mobcal.run import size as input_size
 from mobcal.settings import DEFAULTS, Settings
 
 # (atoms, prologue seconds per coordinate set at inum 250,000, seconds per trajectory). Measured
-# 2026-11-11 and -12 as serial runs at two values of imp, two repeats, minimum wall, with 36 runs
-# at once throughout on the 36 physical cores (lab record, task 52): choline (21 atoms), carbon
-# globules of 30 to 300 atoms (tests/synthetic.py, helium only), and protein ions from PDB 2MLT
-# (433 atoms, 4+), 1UBQ (1,236, 5+) and 1BSY (5,220, 12+, helium only). Each point predicted
-# from the others (leave one out), prologue / per trajectory: helium within 15 % (the 5,220-atom
-# ion -15 / +9 %); nitrogen choline +128 / -8 %, the 433-atom ion -19 / +2 %, the 1,236-atom ion
-# +33 / -3 %. Out of sample: the 2000 release's 104-atom example -21 / +21 % in helium and
-# +83 / +41 % in nitrogen; the 1,000-atom globule +10 / +19 % and +129 / +65 %; the 10,000-atom
-# helium globule +36 / +53 %, past the last point.
-# The exp-6 points: 2026-12-27, the same protocol and load, under the methods 2018-he and 2018-n2,
-# in programs built by UCRT64's gfortran: two copies of each run, minimum wall, and four of the two
-# small ions in helium (imp 5 and 1,000). The 12-6 choline runs beside them gave 1.31 s and
-# 4.20e-4 s in helium, 6.40 s and 9.38e-3 s in nitrogen. The 12-6 points above are MINGW64's, kept.
+# 2026-12-28 with the program of 2.3.1rc1 as serial runs at two values of imp, two copies, minimum
+# wall, with 36 runs at once throughout on the 36 physical cores (lab record, task 113): choline
+# (21 atoms), carbon globules of 100 and 300 atoms (tests/synthetic.py, helium only), fluoxetine H+
+# (41, exp-6 only), and protein ions from PDB 2MLT (433 atoms, 4+), 1UBQ (1,236, 5+) and 1BSY
+# (5,220, 12+, helium only). Each point predicted from the others (leave one out), prologue / per
+# trajectory: helium between the ends -3 to +9 / 0 to +16 %, the ends (extrapolated) -7 / -29 % for
+# choline and -18 / -1 % for the 5,220-atom ion; nitrogen choline +59 / -16 %, the 433-atom ion -11
+# / +4 %, the 1,236-atom ion +18 / -6 %; exp-6 fluoxetine +11 / +14 % in helium and +13 / +29 % in
+# nitrogen, its ends up to -69 %. Held back: the 2000 release's 104-atom example +16 / +9 % in
+# helium and +103 / +28 % in nitrogen, a 1,000-atom globule under exp-6 in helium +23 / +3 %. A
+# 30-atom globule in helium is not used: its shortest runs, of 1 to 3 s, differed by 29 and 67 %
+# between copies.
 COSTS: dict[str, tuple[tuple[int, float, float], ...]] = {
-    "he": ((21, 1.81, 4.17e-4), (30, 2.65, 5.54e-4), (100, 7.68, 1.81e-3),
-           (300, 23.2, 5.76e-3), (433, 36.3, 8.82e-3), (1236, 106.0, 3.21e-2),
-           (5220, 552.0, 0.174)),
-    "n2": ((21, 6.80, 1.01e-2), (433, 359.0, 0.351), (1236, 1070.0, 1.24)),
-    "he-exp6": ((21, 0.61, 6.64e-4), (41, 1.03, 1.11e-3), (433, 14.1, 1.47e-2)),
-    "n2-exp6": ((21, 8.46, 1.29e-2), (41, 16.3, 2.33e-2), (433, 447.0, 0.449)),
+    "he": ((21, 1.61, 2.69e-4), (100, 5.69, 1.01e-3), (300, 14.6, 3.26e-3), (433, 21.7, 5.00e-3),
+           (1236, 60.6, 1.83e-2), (5220, 302.0, 0.109)),
+    "n2": ((21, 2.72, 3.66e-3), (433, 119.0, 0.116), (1236, 375.0, 0.408)),
+    "he-exp6": ((21, 0.37, 3.99e-4), (41, 0.68, 6.74e-4), (433, 9.38, 7.76e-3)),
+    "n2-exp6": ((21, 3.46, 6.00e-3), (41, 7.37, 9.98e-3), (433, 181.0, 0.191)),
 }
-# (atoms, the slowest velocity point's block over the mean block). Measured 2026-11-11 and -12
-# from the block files of one split run per ion at 36 processes, 2/40/1000, on the same machine
-# (lab record, task 52; choline in helium the mean of four runs, 1.66 to 2.06).
-# The exp-6 ones from one run each divided among 4 processes, imp 100 to 250, but choline's in
-# helium the mean of four at imp 4,000, 1.90 to 2.18 (task 105).
+# (atoms, the slowest velocity point's block over the mean block). Measured 2026-12-28 on the same
+# machine and program from the claim and block files of runs divided among 4 to 36 processes at
+# 2/40/1000 (the 5,220-atom ion at imp 250), which agree within 6 % for one ion; exp-6 choline in
+# helium the mean of three at imp 4,000, 2.06 to 2.25. At imp 250 and fewer trajectories the ratio
+# scatters by 40 %, so the short runs beside COSTS' are not used. The 1,236-atom ion, held back,
+# has 2.70 in helium and 4.45 in nitrogen where these give 3.01 and 4.80.
 SLOWEST: dict[str, tuple[tuple[int, float], ...]] = {
-    "he": ((21, 1.827), (433, 2.419), (1236, 2.366), (5220, 2.9)),
-    "n2": ((21, 3.615), (433, 4.475), (1236, 4.32)),
-    "he-exp6": ((21, 2.04), (433, 2.83)),
-    "n2-exp6": ((21, 3.97), (433, 5.16)),
+    "he": ((21, 2.17), (433, 2.96), (5220, 3.09)),
+    "n2": ((21, 3.96), (433, 4.57)),
+    "he-exp6": ((21, 2.16), (433, 3.01)),
+    "n2-exp6": ((21, 3.96), (433, 4.61)),
 }
 EXP6 = "-exp6"  # after the gas, the points of the exp-6 potential
-PROJECTION_SHARE = 0.73  # of the helium prologue that scales with inum: 0.59 to 0.84 measured
-SHARE_MIN = 5.0  # seconds of search per coordinate set from which a divided run shares it
+PROJECTION_SHARE = 0.73  # of the helium prologue that scales with inum: 0.61 to 0.87 measured
+SHARE_MIN = 2.0  # seconds of search per coordinate set from which a divided run shares it
 SEARCH_SERIAL = 0.075  # of the b2max search that W processes cannot divide, measured at 10 and 20
 SEARCH_FILES = 0.1  # seconds per process that the files of a shared search cost: 0.1 measured
 MAX_SPLIT = 40  # past this the shares are under ten blocks and the prologue paid twice dominates
@@ -164,7 +161,8 @@ CHUNK_SHARE = 0.5  # of the even share that the costliest chunk may be
 # What takes the time before the first trajectory, as ``describe`` says it. Only the helium
 # program runs the projection pass (MOBIL4); in nitrogen the b2max search is nearly all of it.
 PROLOGUE_WORK = {
-    "he": "reading the ion and the projection pass, repeated by every process of a divided run",
+    "he": ("reading the ion and the projection pass, which one process of a divided run "
+           "makes for all of them"),
     "n2": ("mostly the search for the largest impact parameter at each velocity, which the "
            "processes of a divided run share"),
 }
@@ -204,6 +202,8 @@ class Cost:
     trajectories: float  # seconds of the trajectory method, serial
     floor: float = 0.0  # seconds of the costliest block, summed over the sets
     search: float = 0.0  # seconds of the prologue that are a b2max search the processes share
+    once: float = 0.0  # seconds of the prologue that one process of a divided run spends for all
+    sets: int = 1  # coordinate sets, whose passes different processes make at the same time
 
     def shared(self, split: int) -> float:
         """The b2max search made once by the ``split`` processes of a divided run."""
@@ -212,7 +212,8 @@ class Cost:
         return self.search * (1 / split + SEARCH_SERIAL) + SEARCH_FILES * split
 
     def before(self, split: int | None = None) -> float:
-        """What a process spends before its first trajectory."""
+        """What a process spends before its first trajectory, in a divided run the one that makes
+        the projection and hard-sphere pass."""
         if not split or split == 1:
             return self.prologue
         return self.prologue - self.search + self.shared(split)
@@ -222,8 +223,9 @@ class Cost:
         part of a block its workers take at a time (``chunk_part``), 1 for whole blocks."""
         if not split or split == 1:
             return self.prologue + self.trajectories
-        return (2 * (self.prologue - self.search) + self.shared(split)
-                + max(self.trajectories / split, self.floor * chunk))
+        return (2 * (self.prologue - self.search - self.once) + self.shared(split)
+                + max((self.trajectories + self.once) / split, self.floor * chunk,
+                      self.once / self.sets))
 
     def efficiency(self, split: int, chunk: float = 1.0) -> float:
         """Serial wall / (W * split wall): 1 for a run that loses nothing to the split."""
@@ -286,15 +288,17 @@ def cost(atoms: int, sets: int, gas: str, settings: Settings = DEFAULTS,
     """The cost of a run on an input of that size; ``tm_only``, without the projection pass."""
     gas = model_of(gas, exp6)
     prologue = search = _curve(gas, 1, atoms)
+    once = 0.0
     if gas == "he":
         search = (1 - PROJECTION_SHARE) * prologue
         inum = 0 if tm_only else settings.inum
-        prologue = search + PROJECTION_SHARE * prologue * inum / DEFAULTS.inum
-    if search < SHARE_MIN:  # each process makes its own, which the prologue paid twice covers
+        once = PROJECTION_SHARE * prologue * inum / DEFAULTS.inum
+        prologue = search + once
+    if search < SHARE_MIN:  # each process makes its own, and the combining run too
         search = 0.0
     tau = _curve(gas, 2, atoms)
     return Cost(sets * prologue, sets * settings.points * tau,
-                sets * slowest(gas, atoms) * settings.imp * tau, sets * search)
+                sets * slowest(gas, atoms) * settings.imp * tau, sets * search, sets * once, sets)
 
 
 def job_cost(job: Job, sizes: dict | None = None) -> Cost | None:
