@@ -22,20 +22,25 @@ process a tenth of a second for each process there is.
 The processes share the search through a file per step, which costs more than the steps of a small
 ion. So a run shares it only where one coordinate set's is ``SHARE_MIN`` seconds or more by this
 model (``mobcal.run.shares_search``); below that ``Cost.search`` is 0 and every process makes its
-own. Measured (lab record, task 113): sharing took 3 s off a run of choline in nitrogen, a search
-of 2.7 s, and 0.5 s off one of a 100-atom globule in helium, 1.5 s, among 10 and among 36
-processes; for half a second of search it cost more than it saved (task 91). Splitting pays when
-the trajectories dominate and not when the prologue does (the 2000 release's example at ``imp`` 25
-is the latter), and not past ``trajectories / floor`` processes.
+own. Measured (lab record, task 113; four interleaved pairs, load not watched): sharing took 3 s
+off a run of choline in nitrogen, a search of 2.7 s, and 0.5 s off one of a 100-atom globule in
+helium, 1.5 s, among 10 and among 36 processes; for half a second of search it cost more than it
+saved (task 91). Splitting pays when the trajectories dominate and not when the prologue does (the
+2000 release's example at ``imp`` 25 is the latter), and not past ``trajectories / floor``
+processes.
 
-Measured with the program of 2.3.1rc1 (lab record, task 113; the workstation of ``COSTS``, quiet
-but for choline among 36, one run of each at 2/40/1000 or 2/40/250), the model is within -11 to +5
-% of ten of thirteen walls among 4 to 36 processes, of choline and the 433-atom protein ion in both
-gases and the 5,220-atom one in helium. The others are helium's: -20 % (433 atoms, W = 20) and -19
-% (exp-6, W = 36), where whole blocks or large chunks end unevenly, and +11 % (5,220 atoms), where
-the pass outlasts the trajectories. The 1,236-atom ion, held back from ``SLOWEST``, took 64 s in
-helium and 275 s in nitrogen among 36, -23 and -2 %. With the pass charged to every process the
-12-6 helium walls came out 24 to 146 % high.
+Measured with the program of 2.3.1rc1 (lab record, task 113; the workstation of ``COSTS``, one run
+of each at 2/40/1000 or 2/40/250), the model is within -11 to +5 % of ten of thirteen walls among 4
+to 36 processes, of choline and the 433-atom protein ion in both gases and the 5,220-atom one in
+helium. The others are helium's: -20 % (433 atoms, W = 20) and -19 % (exp-6, W = 36), where whole
+blocks or large chunks end unevenly, and +11 % (5,220 atoms), where the pass outlasts the
+trajectories. The 1,236-atom ion, held back from ``SLOWEST``, took 64 s in helium and 275 s in
+nitrogen among 36, -23 and -2 %. With the pass charged to every process the 12-6 helium walls came
+out 24 to 146 % high. Other processes took under 1 % of the workstation over eight of the thirteen
+and both of the 1,236-atom ion's. Over the five others, all of 27 s or less, they took more, mostly
+the operating system in the first 10 s: 1.1 % for the 433-atom ion in helium among 36 and 1.0 %
+under exp-6, 1.2 and 2.7 % for choline in helium among 10 and 36, and 4.8 % for choline in nitrogen
+among 36, where the count includes processes of the run itself.
 
 Under the claimed dealing a run whose costliest block is above the even share takes its blocks
 in chunks (``chunk_size``): of the size that keeps the costliest chunk within ``CHUNK_SHARE``

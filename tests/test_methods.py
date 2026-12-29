@@ -1294,7 +1294,8 @@ def test_a_split_pays_the_prologue_twice_but_for_what_is_made_once():
     assert he.prologue == pytest.approx(21.7) == he.search + he.once
     assert twice.once == pytest.approx(2 * he.once) and twice.prologue > he.prologue
     # The 433-atom ion at 2/40/1000, its walls measured at 484 s in nitrogen across 20 processes
-    # and at 19.4 s in helium across 36, where the pass paid by every process gave 47 s.
+    # and at 19.4 s in helium across 36 (other processes at 1.1 % of the workstation), where the
+    # pass paid by every process gave 47 s.
     st = settings.resolve(itn=2)
     n2, he = estimate.cost(433, 1, "n2", st), estimate.cost(433, 1, "he", st)
     assert n2.before(20) == pytest.approx(119 * (0.05 + estimate.SEARCH_SERIAL)
