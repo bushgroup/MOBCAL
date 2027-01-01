@@ -21,9 +21,11 @@ import dataclasses
 import difflib
 import json
 import subprocess
+import sys
 import threading
 import zipfile
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -31,6 +33,7 @@ import gate
 from mobcal.io.block import (
     CHUNK_MARKER,
     REPEAT,
+    Block,
     Chunk,
     all_chunk_names,
     chunk_of_claim,
@@ -184,28 +187,52 @@ def test_the_static_dealing_takes_whole_blocks(pool, tmp_path):
     assert len(list(job.run_dir.glob("block-*.dat"))) == 21
 
 
+IN_TURN = Path(__file__).resolve().parent / "in_turn.py"
 WATER = ("H2O+\n1\n3\nang\ncalc\n1.0000\n 0.0000  0.0000  0.1173 16 0.0\n"
          " 0.0000  0.7572 -0.4692  1 0.5\n 0.0000 -0.7572 -0.4692  1 0.5\n")
 
 
 def test_the_failure_cap_is_reached_across_the_chunks_of_several_workers(pool, tmp_path):
-    # Water fails energy conservation on about one trajectory in a hundred. 14,400 of them in
-    # chunks of 10 on four workers: no worker reaches the hundredth failure, the combining
-    # run's sum does, at the block where a run of whole blocks reaches it and with the same
-    # count.
+    # Water fails energy conservation on about one trajectory in a hundred. 14,400 of them on
+    # four workers, in whole blocks and in chunks of 10: no worker reaches the hundredth
+    # failure, the combining run's sum does, and the two runs stop at the same block with the
+    # same count. A worker that took most of the run would reach the hundredth failure itself
+    # and the combining run would never start, so each worker is held to every fourth block or
+    # chunk (in_turn.py) whatever the speed of the others.
     water = tmp_path / "water.mfj"
     water.write_text(WATER, encoding="latin-1", newline="\n")
     s = DEFAULTS.replace(itn=3, imp=120)
+    sizes = {"whole": 0, "chunked": 10}
     jobs = [Job(water, "he", 5013489, tmp_path, name=name, settings=s, split=4,
-                dealing="claimed", scratch="keep", chunk=size)
-            for name, size in (("whole", 0), ("chunked", 10))]
+                dealing="claimed", scratch="keep", chunk=size) for name, size in sizes.items()]
     jobs.append(Job(water, "he", 5013489, tmp_path, name="serial", settings=s))
-    whole, chunked, serial = run_many(jobs, workers=3, launcher=pool.launcher).results
+
+    def in_turn(job: Job) -> list[str]:
+        per_block = chunks_per_block(s.imp, sizes[job.name]) if sizes.get(job.name) else 0
+        return [sys.executable, str(IN_TURN), "1", str(s.blocks_per_set), str(per_block),
+                *pool.launcher(job)]
+
+    whole, chunked, serial = run_many(jobs, workers=3, launcher=in_turn).results
     assert not serial.ok and not whole.ok and not chunked.ok
     assert serial.returncode == 1 and whole.returncode == 1 and chunked.returncode == 1
+    reached = "number of failed trajectories reached ifail:"
+    failures = {}
+    for r, unit in ((whole, Block), (chunked, Chunk)):
+        glob = f"{unit.__name__.lower()}-*.dat"
+        per_worker = []
+        for w in range(1, 5):
+            wd = r.job.worker_dir(w)
+            files = sorted(wd.glob(glob))
+            assert len(files) == len(list(r.job.run_dir.glob(glob))) // 4  # its share, no more
+            assert not OutFile.read(wd / OUTPUT_NAME).last_line.startswith(reached)
+            per_worker.append(sum(unit.read(p).failures for p in files))
+        assert max(per_worker) < 100 <= sum(per_worker), per_worker
+        failures[r.job.name] = sum(per_worker)
+    assert failures["whole"] == failures["chunked"]
     last = [OutFile.read(r.job.run_dir / OUTPUT_NAME).last_line for r in (whole, chunked)]
-    assert last[0].startswith("number of failed trajectories reached ifail:"), last
+    assert last[0].startswith(reached), last
     assert last[0] == last[1]
+    assert len(list(whole.job.run_dir.glob("block-*.dat"))) == 120
     assert len(list(chunked.job.run_dir.glob("chunk-*.dat"))) == 120 * 12
 
 
