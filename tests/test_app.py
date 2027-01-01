@@ -814,10 +814,20 @@ def test_about_opens_and_closes(window):
     cite, _, doi = methods.REFERENCES[methods.PREPRINT].rpartition(" ")
     assert html.escape(cite) in text and f'href="{doi}"' in text
     assert "Mesleh" not in text and "Copy methods text" in text
-    assert "GNU General Public License, version 3" in text and "PySide6 6." in text
+    assert "GNU General Public License, version 3" in text and "PySide6" not in text
+    for year in ("2000", "2012", "2018"):
+        assert f'<a href="https://github.com/bushgroup/MOBCAL-{year}">{year}</a>' in text
     assert d.body.height() >= d.body.heightForWidth(d.body.width())  # nothing cut off
     d.close()
     assert not d.isVisible()
+
+
+def test_about_says_when_the_programs_do_not_check(window, monkeypatch):
+    monkeypatch.setattr("mobcal.fortran.verify_binaries", lambda d: ["mobcal_He: not as built"])
+    d = window.show_about()
+    assert "do not check: mobcal_He: not as built." in d.body.text()
+    assert d.body.height() >= d.body.heightForWidth(d.body.width())  # nothing cut off
+    d.close()
 
 
 # --- the help viewer -----------------------------------------------------------------------

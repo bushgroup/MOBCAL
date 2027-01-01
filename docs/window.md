@@ -244,8 +244,8 @@ pages are the ones the package was built with, so the help needs no network conn
 
 ## About
 
-**Help ▸ About MOBCAL** (in the MOBCAL menu on macOS) gives the version, the preprint to cite,
-the license, the funding, and the Python, Qt, and PySide6 versions. When the helium or nitrogen
-program is not the file recorded when it was built from the pinned Fortran sources, it also says
-where the programs are and what fails. `mobcal self-check` makes the same check and more
-([Installing MOBCAL](install.md#checking-an-installation)).
+**Help ▸ About MOBCAL** (in the MOBCAL menu on macOS) gives the version, links to the 2000,
+2012, and 2018 releases as distributed, the preprint to cite, the license, and the funding. When the
+helium or nitrogen program is not the file recorded when it was built from the pinned Fortran
+sources, it also says where the programs are and what fails. `mobcal self-check` makes the same
+check and more ([Installing MOBCAL](install.md#checking-an-installation)).
